@@ -85,3 +85,7 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Problemi incontrati e risolti: password dell'operatore diversa da quella scritta (rifatta, nuovo UID nelle regole, regole ripubblicate); accesso vecchio salvato nel browser dopo la cancellazione di un utente → ora la pagina cliente mostra "Esci e riprova" (da pubblicare).
 - Ancora NON provato: iPhone/Android del cliente che scansionano il QR del buono con la fotocamera nativa, stampante termica, informativa privacy verificata, dati veri (premi con punti).
 - Dati di prova da pulire prima dell'uso vero: cliente "Prova Riccardo", buono e coupon di prova (Rimuovi + Azzera sull'iPad, elimina coupon dalla pagina di gestione, utente cliente di prova in Firebase).
+
+## Pulizia finale dei dati di prova (21/12/2026, sera)
+- iPad azzerato e ricollegato (nuovo PIN dell'amministratore). Servizio online ripulito: nessun coupon, nessun uso, nessun profilo di prova; in Firebase resta solo l'utente operatore `ipad@esempio.test` (UID nelle regole pubblicate).
+- Pronto per i dati veri: **prossimi passi** = premi veri (punti e quantità), informativa privacy verificata da un consulente, prova con il telefono di un cliente (fotocamera normale sul QR del buono), scelta della stampante termica.
