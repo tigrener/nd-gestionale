@@ -1,13 +1,14 @@
 // CONTROLLO DEI BACKUP. Uso:
 //   node scripts/backup-check.mjs                 → prova di andata e ritorno (esporta → ripristina → confronta) con dati finti
 //   node scripts/backup-check.mjs file.json       → controlla un backup VERO in sola lettura (formato, completezza, coerenza, età)
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { Gestionale, STORES } from "../src/core.js";
 import { MemDb } from "../src/db.js";
 import { checkInvariants } from "./invariants.mjs";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const esiti = []; const ok = (m) => esiti.push(["✅", m]), ko = (m) => esiti.push(["❌", m]), avv = (m) => esiti.push(["⚠️ ", m]);
 const file = process.argv[2];
 

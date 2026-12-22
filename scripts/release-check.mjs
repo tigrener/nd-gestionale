@@ -1,8 +1,9 @@
 // CONTROLLO PRIMA DI UN RILASCIO. NON pubblica e NON modifica niente: dice se si può chiedere conferma al proprietario.
 // Uso: node scripts/release-check.mjs [--con-prove]     (--con-prove esegue anche TUTTE le prove: lungo)
+import { fileURLToPath } from "node:url";
 import { execSync, spawnSync } from "node:child_process";
 import path from "node:path"; import fs from "node:fs";
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sh = (c) => { try { return execSync(c, { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
 const esiti = []; const ok = (m) => esiti.push(["✅", m]), ko = (m) => esiti.push(["❌", m]), avv = (m) => esiti.push(["⚠️ ", m]);
 const ramo = sh("git branch --show-current"), prod = sh("git rev-parse origin/main"), testa = sh("git rev-parse HEAD");

@@ -1,6 +1,7 @@
 // Piccolo server statico per le prove: si comporta come GitHub Pages (ETag, "controlla sempre"). Uso: node scripts/server.mjs [porta]
+import { fileURLToPath } from "node:url";
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
 export function avvia(port = 8765, dir = ROOT) {
   return new Promise((res, rej) => {

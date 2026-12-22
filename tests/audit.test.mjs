@@ -1,4 +1,5 @@
 // Prova dell'AUDIT: rompe apposta una copia del progetto e controlla che l'audit se ne accorga.
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function copyProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ndaudit-"));
   const files = execSync("git ls-files", { cwd: ROOT }).toString().split("\n").filter(Boolean).concat(["scripts/audit.mjs"]);

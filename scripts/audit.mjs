@@ -1,10 +1,11 @@
 // AUDIT del gestionale: controlli statici ripetibili. Uso: node scripts/audit.mjs   (esce con 1 se c'è un ERRORE)
 // Non modifica nulla e non usa la rete.
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 const results = [];

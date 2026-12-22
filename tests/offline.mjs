@@ -1,11 +1,12 @@
 // FUNZIONAMENTO SENZA INTERNET, in modo VERO: si spegne il server (nessuna simulazione) e si lavora per un'intera sessione.
 // Uso: node tests/offline.mjs            (Chrome)      BROWSER=webkit node tests/offline.mjs   (motore di Safari)
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import http from "node:http";
 import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto"; import os from "node:os";
 import assert from "node:assert/strict";
 const _pw = createRequire(import.meta.url)("playwright"), devices = _pw.devices, engine = process.env.BROWSER === "webkit" ? _pw.webkit : _pw.chromium;
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), PORT = 8772, INDIRIZZO = `http://localhost:${PORT}/`;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), PORT = 8772, INDIRIZZO = `http://localhost:${PORT}/`;
 const ok = (m) => console.log("✔", m);
 const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
 const avvia = () => new Promise((res) => { // server come GitHub Pages (ETag, controlla sempre)

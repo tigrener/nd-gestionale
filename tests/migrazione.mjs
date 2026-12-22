@@ -1,6 +1,7 @@
 // Aggiornamento senza perdere dati: crea dati con la versione IN PRODUZIONE (origin/main), poi apre la versione nuova
 // sulla stessa memoria del browser e controlla che i dati ci siano ancora e che tutto funzioni.
 // Uso: node tests/migrazione.mjs [riferimento-git]   (di default origin/main)
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import http from "node:http";
@@ -8,7 +9,7 @@ import crypto from "node:crypto";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import assert from "node:assert/strict";
 const _pw = createRequire(import.meta.url)("playwright"), devices = _pw.devices, chromium = process.env.BROWSER === "webkit" ? _pw.webkit : _pw.chromium; // BROWSER=webkit → motore di Safari
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), REF = process.argv[2] || "origin/main", PORT = 8771;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), REF = process.argv[2] || "origin/main", PORT = 8771;
 const ok = (m) => console.log("✔", m);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ndmig-")), prod = path.join(tmp, "prod"), prof = path.join(tmp, "profilo");
 execSync(`git worktree add --detach "${prod}" ${REF}`, { cwd: ROOT, stdio: "ignore" });

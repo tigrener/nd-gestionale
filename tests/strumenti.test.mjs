@@ -1,11 +1,12 @@
 // Prova degli STRUMENTI di controllo (backup-check, invarianti da riga di comando): devono accorgersi dei backup rovinati.
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { Gestionale } from "../src/core.js";
 import { MemDb } from "../src/db.js";
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const run = (script, ...args) => { const r = spawnSync("node", [script, ...args], { cwd: ROOT, encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
 async function backupVero() {
   const g = new Gestionale(new MemDb()); await g.init(); await g.createFirstAdmin("Riki", "1234"); await g.login(g.data.users[0].id, "1234");

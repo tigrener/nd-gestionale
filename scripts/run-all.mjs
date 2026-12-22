@@ -1,9 +1,10 @@
 // TUTTE LE PROVE in un comando. Uso: node scripts/run-all.mjs [--veloce] [--senza-safari]
 //   --veloce: salta le prove casuali lunghe e Safari.   Esce con 1 se qualcosa fallisce.
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import fs from "node:fs"; import path from "node:path";
 import { avvia } from "./server.mjs";
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const veloce = process.argv.includes("--veloce"), senzaSafari = veloce || process.argv.includes("--senza-safari");
 const haWebkit = (() => { try { return fs.readdirSync(process.env.PLAYWRIGHT_BROWSERS_PATH || "/opt/pw-browsers").some((d) => d.startsWith("webkit")); } catch { return false; } })();
 let server; try { server = await avvia(8765); } catch { /* una già attiva */ }

@@ -1,4 +1,5 @@
 // Pagina del cliente (c/) con un finto servizio online: nessun dato reale, nessuna rete vera.
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
@@ -95,7 +96,7 @@ await p.goto(`${BASE}c/?b=${K}&oobCode=OOB&mode=signIn`); await p.waitForSelecto
   await p.goto(`${BASE}c/`); await p.waitForSelector("text=I tuoi coupon"); t = await testo(p);
   assert.match(t, /Giro alla ruota gratis/); assert.match(t, /Gettone omaggio/); assert.match(t, /Già usato/); assert.doesNotMatch(t, /Coupon scaduto|Coupon spento/); assert.doesNotMatch(t, /fish|euro|€/i); ok("coupon: solo quelli attivi e nelle date; quello usato è segnato");
   assert.equal(await p.locator(".qrc svg").count(), 1); ok("un QR solo, per il coupon ancora da usare");
-  await p.addScriptTag({ path: req.resolve("../src/vendor/jsQR.js") }).catch(async () => { await p.addScriptTag({ path: new URL("../src/vendor/jsQR.js", import.meta.url).pathname }); });
+  await p.addScriptTag({ path: req.resolve("../src/vendor/jsQR.js") }).catch(async () => { await p.addScriptTag({ path: fileURLToPath(new URL("../src/vendor/jsQR.js", import.meta.url)) }); });
   const dec = await p.evaluate(async () => { const svg = document.querySelector(".qrc svg"); const img = new Image(); await new Promise((r) => { img.onload = r; img.src = "data:image/svg+xml;utf8," + encodeURIComponent(new XMLSerializer().serializeToString(svg)); }); const c = document.createElement("canvas"); c.width = c.height = 500; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 500, 500); x.drawImage(img, 0, 0, 500, 500); const im = x.getImageData(0, 0, 500, 500); return window.jsQR(im.data, 500, 500)?.data || null; });
   assert.equal(dec, `${BASE}c/#k=cp1.u1`); ok("il QR contiene il coupon e il cliente: " + dec);
   await p.setViewportSize({ width: 360, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "scorrimento orizzontale sul conto con coupon");
