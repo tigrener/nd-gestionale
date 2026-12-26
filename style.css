@@ -125,3 +125,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 .ap-img{width:72px;height:72px;flex:0 0 72px;border-radius:var(--r2)}
 .ap.scartata{opacity:.6}.ap.approvata{border-color:rgba(53,196,124,.4)}
 .ap a{color:var(--red2)}
+
+/* ---- schermata ferma: niente ingrandimento (doppio tocco o due dita). Si può solo scorrere. ---- */
+*{touch-action:pan-x pan-y}
+button,.chip,.big,.modal label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

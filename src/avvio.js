@@ -6,3 +6,6 @@ setTimeout(function () { if (!window.__ndAvviata && !document.querySelector("#ap
   window.addEventListener("error", function (e) { nota(e.message || "errore"); });
   window.addEventListener("unhandledrejection", function (e) { nota((e.reason && e.reason.message) || e.reason || "promessa rifiutata"); });
 })();
+
+// iPad/iPhone: blocca l'ingrandimento con due dita (Safari non ascolta sempre il CSS)
+for (const g of ["gesturestart", "gesturechange"]) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
