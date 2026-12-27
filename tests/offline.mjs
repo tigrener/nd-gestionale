@@ -10,7 +10,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), P
 const ok = (m) => console.log("✔", m);
 const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
 const avvia = () => new Promise((res) => { // server come GitHub Pages (ETag, controlla sempre)
-  const s = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); if (f.endsWith("/")) f += "index.html"; if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  const s = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); if (f.endsWith(path.sep)) f += "index.html"; if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
     const b = fs.readFileSync(f), et = '"' + crypto.createHash("sha1").update(b).digest("hex") + '"'; if (q.headers["if-none-match"] === et) { r.writeHead(304, { ETag: et, "Cache-Control": "no-cache" }); return r.end(); } r.writeHead(200, { "Content-Type": mime[path.extname(f)] || "application/octet-stream", ETag: et, "Cache-Control": "no-cache" }); r.end(b); });
   s.listen(PORT, () => res(s)); });
 const spegni = (s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r); });

@@ -16,7 +16,7 @@ execSync(`git worktree add --detach "${prod}" ${REF}`, { cwd: ROOT, stdio: "igno
 // piccolo server statico che si comporta come GitHub Pages: ETag e "controlla sempre" (così il browser non riusa file vecchi)
 const serve = (dir) => new Promise((res) => {
   const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
-  const s = http.createServer((q, r) => { let f = path.join(dir, decodeURIComponent(q.url.split("?")[0])); if (f.endsWith("/")) f += "index.html"; if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  const s = http.createServer((q, r) => { let f = path.join(dir, decodeURIComponent(q.url.split("?")[0])); if (f.endsWith(path.sep)) f += "index.html"; if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
     const b = fs.readFileSync(f), et = '"' + crypto.createHash("sha1").update(b).digest("hex") + '"'; if (q.headers["if-none-match"] === et) { r.writeHead(304, { ETag: et, "Cache-Control": "no-cache" }); return r.end(); }
     r.writeHead(200, { "Content-Type": mime[path.extname(f)] || "application/octet-stream", ETag: et, "Cache-Control": "no-cache" }); r.end(b); });
   s.listen(PORT, () => res({ kill: () => s.close(), on: (_, cb) => s.on("close", cb) }));
@@ -46,4 +46,4 @@ try {
   assert.equal(post.doppio, "no"); assert.equal(post.qta, 3); ok("dopo l'aggiornamento: incasso, doppio incasso rifiutato, consegna premio");
   const rev = await p.evaluate(() => window.__g.db.getRev()); assert.ok(rev >= 2); ok(`contatore di revisione attivo (${rev})`);
   assert.deepEqual(errs, []); ok("nessun errore nella console"); await c.close(); console.log("\nMIGRAZIONE OK");
-} finally { srv.kill(); try { execSync(`git worktree remove --force "${prod}"`, { cwd: ROOT, stdio: "ignore" }); } catch { /* già rimosso */ } fs.rmSync(tmp, { recursive: true, force: true }); }
+} finally { srv.kill(); try { execSync(`git worktree remove --force "${prod}"`, { cwd: ROOT, stdio: "ignore" }); } catch { /* già rimosso */ } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
