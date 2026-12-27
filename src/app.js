@@ -6,6 +6,7 @@ import { AutoBackup, IdbSnapStore } from "./backup.js";
 import qrcode from "./vendor/qrcode.mjs";
 import { voucherUrl as vUrl, parseVoucherCode, parseCoupon } from "./link.js";
 import { inLettere } from "./lettere.js";
+import { disegna, pdf } from "./etichetta.js";
 import { Online } from "./online.js";
 import { ic } from "./icone.js";
 
@@ -190,14 +191,30 @@ function vNuovo() {
   <h2>Oppure un cliente registrato</h2><div class="row"><input id="q" placeholder="Cerca…" value="${esc(S.q)}" style="flex:1"><button class="btn" data-act="newcust">${ic("plus")} Nuovo</button></div>
   ${list.map((c) => `<div class="card"><div class="row"><b>${esc(c.nome)}</b><span class="sp"></span><span class="pts" style="font-size:24px">${fmt(g.balance(c.id))}</span><button class="btn pri" data-act="addriq" data-id="${c.id}">Aggiungi punti</button></div></div>`).join("")}`;
 }
+const logoTermico = new Image(); logoTermico.src = "assets/logo-termica.png";
+/** disegna il buono per la Brother (src/etichetta.js) */
+async function etichetta(v) {
+  await logoTermico.decode(); const q = qrcode(0, "M"); q.addData(voucherUrl(v.codice)); q.make();
+  return disegna({ punti: fmt(v.punti), lettere: inLettere(v.punti), codice: v.codice, qr: { n: q.getModuleCount(), scuro: (r, c) => q.isDark(r, c) },
+    righe: [(g.settings.testoBuono || "") + (v.scade ? " · Scade " + dt(v.scade) : ""), g.settings.testoInvito, g.settings.emailBuono] }, logoTermico);
+}
+/** anteprima sullo schermo e PDF già pronto: sull'iPad la condivisione deve partire subito dopo il tocco */
+async function preparaEtichetta() {
+  const v = g.data.vouchers.find((x) => x.id === S.p.id), im = document.querySelector("img.et"); if (!v || !im) return;
+  try { const cv = await etichetta(v); im.src = cv.toDataURL("image/png"); S.foglio = { id: v.id, file: new File([pdf(cv)], "buono-" + v.codice + ".pdf", { type: "application/pdf" }) }; }
+  catch (e) { S.foglio = null; console.error(e); }
+}
+const stampaPagina = (formato) => { document.documentElement.dataset.stampa = formato; window.print(); };
 function vBuono() {
   const v = g.data.vouchers.find((x) => x.id === S.p.id); if (!v) return top("Buono") + "<p>Buono non trovato.</p>";
   const canCancel = g.user.ruolo === "admin" && v.stato === "disponibile";
   return `${top("Buono premio", "clienti")}<div class="card" style="text-align:center"><div class="eur">${esc(g.settings.nomeAttivita)}</div><div class="pts" style="font-size:56px">${fmt(v.punti)} punti</div>
   <div class="qrbox">${qrSvg(voucherUrl(v.codice))}</div><p class="code">${esc(v.codice)}</p><p>${statusTag(v)}</p><p class="mut">Emesso: ${dt(v.emesso)}${v.scade ? " · Scade: " + dt(v.scade) : ""}${v.usato ? `<br>Utilizzato: ${dt(v.usato)} (${esc(v.usatoDa)})` : ""}${v.motivo ? `<br>${esc(v.motivo)}` : ""}</p>
-  <div class="row" style="justify-content:center"><button class="btn pri" data-act="print">${ic("print")} Stampa / PDF</button>${v.stato === "disponibile" ? `<button class="btn ok" data-act="redeem" data-code="${esc(v.codice)}">${ic("check")} Convalida ora</button>` : ""}${canCancel ? `<button class="btn bad" data-act="cancelv" data-id="${v.id}">Annulla buono</button>` : ""}</div>
-  <p class="mut" style="font-size:14px">Con la stampante Brother (nastro da 62 mm) scegli “Brother QL” in Impostazioni → Stampante del buono. Nella finestra di stampa dell’iPad scegli la stampante e la misura 62 mm.</p></div>
-  <div class="tk" data-stampa="${esc(g.settings.stampante || "normale")}"><div class="ticket"><div class="tf">
+  <div class="row" style="justify-content:center"><button class="btn pri" data-act="print">${ic("print")} Stampa buono</button>${v.stato === "disponibile" ? `<button class="btn ok" data-act="redeem" data-code="${esc(v.codice)}">${ic("check")} Convalida ora</button>` : ""}${canCancel ? `<button class="btn bad" data-act="cancelv" data-id="${v.id}">Annulla buono</button>` : ""}</div>
+  <p class="mut" style="font-size:14px">Si apre un elenco: tocca <b>Stampa</b>, controlla che la stampante sia la Brother e tocca di nuovo <b>Stampa</b>. Non serve cambiare altro.</p>
+  <p><button class="btn sm ghost" data-act="printnormale">Stampa su foglio normale</button></p></div>
+  <img class="et" alt="Anteprima del buono stampato: ${fmt(v.punti)} punti, codice ${esc(v.codice)}">
+  <div class="tk"><div class="ticket"><div class="tf">
    <div class="tl"><img src="assets/logo-termica.png" alt=""></div>
    <div class="tm"><div class="tn">NIGHT AND DAY</div><div class="ts">di Berto e Riki Claudi</div>${g.settings.emailBuono ? `<div class="te">${esc(g.settings.emailBuono)}</div>` : ""}
     <div class="tbox"><span class="tv">${fmt(v.punti)}</span><span class="tpl">PUNTI</span></div><div class="tbox tw">${esc(inLettere(v.punti))}</div></div>
@@ -281,7 +298,7 @@ function vStorico() {
 }
 function vImpostazioni() {
   const s = g.settings;
-  return `${top("Impostazioni")}<div class="card"><h2>Attività e punti</h2><form data-form="settings"><label>Nome attività</label><input name="nomeAttivita" value="${esc(s.nomeAttivita)}"><label>Quanti punti per 1 euro (uso interno: non viene mai mostrato)</label><input name="puntiPerEuro" type="number" inputmode="numeric" value="${s.puntiPerEuro}"><label>I buoni scadono dopo… giorni (0 = mai)</label><input name="scadenzaGiorni" type="number" inputmode="numeric" value="${s.scadenzaGiorni}"><label>Email sul buono stampato (facoltativa)</label><input name="emailBuono" type="email" value="${esc(s.emailBuono ?? "")}" placeholder="nome@esempio.it" autocomplete="off"><label>Stampante del buono</label><select name="stampante"><option value="normale"${(s.stampante ?? "normale") === "normale" ? " selected" : ""}>Stampa normale / PDF (foglio 150×55 mm)</option><option value="e62"${s.stampante === "e62" ? " selected" : ""}>Brother QL con nastro da 62 mm</option></select><label>Scritta in fondo al buono stampato</label><input name="testoBuono" value="${esc(s.testoBuono ?? "")}"><label>Invito per i clienti sul buono stampato</label><input name="testoInvito" value="${esc(s.testoInvito ?? "")}"><label>Euro spesi per 1 buono omaggio (uso interno)</label><input name="euroPerFish" type="number" inputmode="numeric" value="${s.euroPerFish ?? 5}"><p><button class="btn pri">Salva</button></p></form></div>
+  return `${top("Impostazioni")}<div class="card"><h2>Attività e punti</h2><form data-form="settings"><label>Nome attività</label><input name="nomeAttivita" value="${esc(s.nomeAttivita)}"><label>Quanti punti per 1 euro (uso interno: non viene mai mostrato)</label><input name="puntiPerEuro" type="number" inputmode="numeric" value="${s.puntiPerEuro}"><label>I buoni scadono dopo… giorni (0 = mai)</label><input name="scadenzaGiorni" type="number" inputmode="numeric" value="${s.scadenzaGiorni}"><label>Email sul buono stampato (facoltativa)</label><input name="emailBuono" type="email" value="${esc(s.emailBuono ?? "")}" placeholder="nome@esempio.it" autocomplete="off"><label>Scritta in fondo al buono stampato</label><input name="testoBuono" value="${esc(s.testoBuono ?? "")}"><label>Invito per i clienti sul buono stampato</label><input name="testoInvito" value="${esc(s.testoInvito ?? "")}"><label>Euro spesi per 1 buono omaggio (uso interno)</label><input name="euroPerFish" type="number" inputmode="numeric" value="${s.euroPerFish ?? 5}"><p><button class="btn pri">Salva</button></p></form></div>
   <div class="card"><div class="row"><h2 style="margin:0">Utenti</h2><span class="sp"></span><button class="btn pri sm" data-act="newuser">${ic("plus")} Aggiungi</button></div><table>${g.data.users.map((u) => `<tr><td><b>${esc(u.nome)}</b> <span class="mut">${u.ruolo === "admin" ? "amministratore" : "operatore"}${!u.pinHash ? " · deve scegliere il PIN" : ""}${u.attivo ? "" : " · disattivato"}</span></td><td style="text-align:right"><button class="btn sm ghost" data-act="pinuser" data-id="${u.id}">Cambia PIN</button> <button class="btn sm ghost" data-act="toggleuser" data-id="${u.id}">${u.attivo ? "Disattiva" : "Riattiva"}</button></td></tr>`).join("")}</table></div>
   <div class="card"><h2>Backup</h2>
    <p class="mut">Ultimo backup al sicuro: <b>${ago(Math.max(ab.status().lastFile, ab.status().lastCloud))}</b>${ab.status().cloud ? " (Drive automatico attivo)" : ""}</p>
@@ -414,6 +431,7 @@ function render() {
     html = (VIEWS[v] || vHome)();
   }
   $app.innerHTML = html; collegaEtichette($app);
+  if (S.view === "buono" && g.user) preparaEtichetta();
   if (!S.recovery && !g.needsSetup && g.user && S.view === "scan" && !S.p.res) setTimeout(startScan, 0);
   if (!S.recovery && S.sheet && g.user && !g.needsSetup) $app.insertAdjacentHTML("beforeend", sheetHtml());
   const cq = document.getElementById("cq");
@@ -528,7 +546,13 @@ const ACT = {
   deliver: async (d) => { const p = g.data.prizes.find((x) => x.id === d.id); if (!(await confirmBox("Consegnare il premio?", `1 × ${p.nome} (${fmt(p.punti)} punti). Il pezzo viene tolto dal magazzino.`, "Sì, consegna"))) return; if ((await run(() => g.deliverPrize(d.id, { voucherId: S.deliver }))) !== undefined) { if (S.deliver) S.dlist.push({ nome: p.nome, punti: p.punti }); toast("Consegnato "); render(); } },
   startdeliver: (d) => { S.deliver = d.vid; S.dlist = []; go("catalogo"); S.deliver = d.vid; render(); },
   emetti: async (d) => { const r = g.data.riquadri.find((x) => x.id === d.id); if (!(await confirmBox("Emettere il buono?", `Il buono avrà tutti i ${fmt(r.residuo)} punti di questo riquadro.`, "Emetti buono"))) return; const id = await run(() => g.issueVoucher(d.id)); if (id) { toast("Buono emesso "); go("buono", { id }); } },
-  print: () => window.print(),
+  print: async () => {
+    const f = S.foglio?.id === S.p.id ? S.foglio.file : null;
+    if (!f) { toast("Etichetta non pronta: stampo su foglio normale", true); return stampaPagina("normale"); }
+    if (!navigator.canShare?.({ files: [f] })) return stampaPagina("etichetta");
+    try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== "AbortError") stampaPagina("etichetta"); }
+  },
+  printnormale: () => stampaPagina("normale"),
   cancelv: async (d) => { const v = await ask("Annulla buono", [{ name: "motivo", label: "Motivo obbligatorio" }], "Annulla buono", "I punti tornano nel riquadro."); if (!v) return; if ((await run(() => g.cancelVoucher(d.id, v.motivo))) !== undefined) { toast("Buono annullato"); render(); } },
   redeem: async (d) => {
     const code = parseVoucherCode(d.code === "#" ? document.getElementById("code").value : d.code); if (!code.trim()) return toast("Scrivi il codice", true);

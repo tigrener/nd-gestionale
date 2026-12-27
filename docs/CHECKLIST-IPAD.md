@@ -9,7 +9,7 @@ Ordine consigliato. Non serve la stampante per i punti 1-4.
 4. **Senza internet**: modalità aereo → apri l'app dalla Home, emetti un buono di prova, convalidalo; riaccendi internet e controlla che il backup parta.
 5. **Buoni QR**: leggi un buono con la fotocamera di un iPhone e di un Android.
 6. **Premi e inventario**: conta i pezzi veri e confrontali con l'app.
-7. **Stampante** (solo quando c'è): Brother QL, nastro 62 mm; stampa un buono e rileggi il QR.
+7. **Stampante** (Brother QL-810Wc, nastro 62 mm): il 27/12/2026 provati dal vero stampa dall'iPad, lettura del QR, convalida e "già utilizzato" con il vecchio tagliandino. **Da provare** il nuovo buono a tutta etichetta (v28, PDF 62×100 mm dal pulsante "Stampa buono") e la carta non adesiva.
 8. **Privacy**: far verificare `docs/PRIVACY-PER-CONSULENTE.md` prima di dare i QR ai clienti.
 
 ## Miglioramenti del backup da decidere (trovati leggendo il codice, NON applicati)

@@ -24,7 +24,7 @@ if (dec) { assert.equal(dec, `${URL}c/#b=${codice}`); ok("il QR contiene il link
 // 2) tagliandino: invito presente, nessun dato interno
 const tk = await p.locator(".tk").innerText();
 assert.match(tk, /Diventa nostro cliente/); assert.doesNotMatch(tk, /fish|omaggio|euro|€|18/i); ok("tagliandino con invito e senza dati interni");
-await p.locator(".tk").screenshot({ path: "/tmp/nd-tagliandino.png" });
+await p.locator("img.et").screenshot({ path: "/tmp/nd-tagliandino.png" });
 
 // 3) convalida a mano: link intero e codice nudo equivalenti
 await p.click("[data-go=home], .top button, text=Home").catch(() => {}); await p.goto(URL); 
