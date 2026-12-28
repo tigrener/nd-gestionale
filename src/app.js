@@ -16,7 +16,7 @@ const ab = new AutoBackup(g, { storage: localStorage, snaps: new IdbSnapStore(NS
 // più finestre sullo stesso iPad (Safari + icona Home): avviso reciproco quando una cambia i dati
 const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(NS + "nd-gestionale") : null;
 g.onChange = () => { online.touch(); ab.markChange(); bc?.postMessage("cambiato"); }; // ogni modifica → backup automatico dopo una pausa + avviso alle altre finestre
-if (bc) bc.onmessage = () => g.refresh().then(() => { if (!S.recovery && !(S.view === "scan" && !S.p.res)) render(); }).catch(() => {});
+if (bc) bc.onmessage = () => g.refresh().then(() => { if (!S.recovery && !(S.view === "scan" && !S.p.res)) ridisegna(); }).catch(() => {});
 const $app = document.getElementById("app");
 const S = { view: "home", p: {}, pin: "", loginUser: null, recovery: null, err: "", q: "", cat: { q: "", band: "tutti", stato: "tutti", archived: false }, sheet: null, deliver: null, dlist: [], inv: { f: "tutti", tipo: "" }, ass: { tab: "bozze", cat: "tutti", stato: "bozza", lista: null }, snaps: [], persisted: null };
 const online = new Online(g); window.__online = online;
@@ -40,7 +40,7 @@ function bkBanner() {
 let idCampo = 0;
 /** collega ogni etichetta al suo campo (serve ai lettori vocali come VoiceOver) */
 function collegaEtichette(root) { root.querySelectorAll("label").forEach((l) => { const el = l.nextElementSibling; if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !l.htmlFor) { if (!el.id) el.id = "campo" + ++idCampo; l.htmlFor = el.id; } }); }
-const go = (view, p = {}) => { if (view === "impostazioni") { ab.listSnaps().then((l) => { S.snaps = l; if (S.view === "impostazioni") render(); }).catch(() => {}); navigator.storage?.persisted?.().then((v) => { S.persisted = v; if (S.view === "impostazioni") render(); }); } stopScan(); S.sheet = null; if (view !== "catalogo") { S.deliver = null; S.dlist = []; } S.view = view; S.p = p; S.err = ""; render(); window.scrollTo(0, 0); };
+const go = (view, p = {}) => { if (view === "impostazioni") { ab.listSnaps().then((l) => { S.snaps = l; if (S.view === "impostazioni") ridisegna(); }).catch(() => {}); navigator.storage?.persisted?.().then((v) => { S.persisted = v; if (S.view === "impostazioni") ridisegna(); }); } stopScan(); S.sheet = null; if (view !== "catalogo") { S.deliver = null; S.dlist = []; } S.view = view; S.p = p; S.err = ""; render(); window.scrollTo(0, 0); };
 function toast(msg, bad) { const t = document.getElementById("toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), 2600); }
 /** esegue un'azione: ritorna il risultato, oppure `true` se è riuscita senza risultato, oppure `undefined` se c'è stato un errore (già mostrato) */
 async function run(fn) { try { const r = await fn(); return r === undefined ? true : r; } catch (e) { if (e instanceof AppError) toast(e.message, true); else { console.error(e); toast("Errore: " + e.message, true); } return undefined; } }
@@ -423,6 +423,9 @@ function vGuida() {
    <li>Non dire a nessuno il tuo PIN.</li></ul></div>`;
 }
 const VIEWS = { home: vHome, nuovo: vNuovo, clienti: vClienti, cliente: vCliente, buono: vBuono, convalida: vConvalida, scan: vScan, guida: vGuida, catalogo: vCatalogo, inventario: vInventario, storico: vStorico, impostazioni: vImpostazioni, online: vOnline, assistente: vAssistente };
+/** ridisegno partito DA SOLO (fine di un controllo, altra finestra, sincronizzazione): se qualcuno sta scrivendo si salta, così non sparisce niente */
+const staScrivendo = () => [...$app.querySelectorAll("input,textarea,select")].some((e) => e === document.activeElement || (e.tagName === "SELECT" ? [...e.options].some((o) => o.selected !== o.defaultSelected) && [...e.options].some((o) => o.defaultSelected) : /^(checkbox|radio)$/.test(e.type) ? e.checked !== e.defaultChecked : e.value !== e.defaultValue));
+const ridisegna = () => { if (!staScrivendo()) render(); };
 function render() {
   let html;
   if (S.recovery) html = vRecovery();
@@ -571,7 +574,7 @@ const ACT = {
   svuotaerrori: () => { localStorage.removeItem("nd_errori"); render(); },
   onsync: async () => { toast("Sincronizzo…"); const st = await online.sync(true); toast(st.errore ? "Non è andata: " + online.line() : "Fatto ", !!st.errore); render(); },
   onclear: async () => { if (!(await confirmBox("Scollegare?", "I clienti non vedranno più aggiornamenti finché non ricolleghi.", "Sì, scollega"))) return; online.clearCfg(); render(); },
-  onforget: async (d) => { const c = g.data.customers.find((x) => x.id === d.id); if (!(await confirmBox("Rimuovere questo iscritto?", `${c?.nome}: cancello nome, email e consensi online. Lo storico dei punti resta, senza dati personali.`, "Sì, rimuovi"))) return; if ((await run(() => g.forgetMember(d.id))) !== undefined) { toast("Rimosso"); online.sync().then(render).catch(() => {}); render(); } },
+  onforget: async (d) => { const c = g.data.customers.find((x) => x.id === d.id); if (!(await confirmBox("Rimuovere questo iscritto?", `${c?.nome}: cancello nome, email e consensi online. Lo storico dei punti resta, senza dati personali.`, "Sì, rimuovi"))) return; if ((await run(() => g.forgetMember(d.id))) !== undefined) { toast("Rimosso"); online.sync().then(ridisegna).catch(() => {}); render(); } },
   newuser: async () => { const v = await ask("Nuovo utente", [{ name: "nome", label: "Nome" }, { name: "pin", label: "PIN — lascia VUOTO: lo sceglie la persona al primo accesso", type: "password", mode: "numeric" }, { name: "ruolo", label: "Ruolo", type: "select", options: [["operatore", "Operatore"], ["admin", "Amministratore"]] }], "Crea"); if (!v) return; if (await run(() => g.addUser(v)) ) { toast("Utente creato"); render(); } },
   pinuser: async (d) => { const v = await ask("Nuovo PIN", [{ name: "pin", label: "PIN (4-8 numeri)", type: "password", mode: "numeric" }]); if (!v) return; await run(() => g.changePin(d.id, v.pin)).then((r) => r !== undefined && toast("PIN cambiato")); },
   toggleuser: async (d) => { const u = g.data.users.find((x) => x.id === d.id); await run(() => g.setUserActive(d.id, !u.attivo)); render(); },
@@ -621,12 +624,12 @@ document.addEventListener("submit", async (e) => {
     try { const code = await g.createFirstAdmin(d.nome, d.pin); await g.login(g.data.users[0].id, d.pin); S.recovery = { code }; render(); } catch (x) { showErr(x.message); }
   } else if (f.dataset.form === "cloud") {
     ab.setCloud(d.url, d.token); if (!ab.cloudConfigured) { toast("Scrivi indirizzo e codice", true); return render(); }
-    try { await ab.ping(); toast("Collegamento riuscito "); ab.markChange(); ab.run({ force: true }).then(render); } catch (x) { toast(x.message, true); }
+    try { await ab.ping(); toast("Collegamento riuscito "); ab.markChange(); ab.run({ force: true }).then(ridisegna); } catch (x) { toast(x.message, true); }
     render();
   } else if (f.dataset.form === "online") {
     online.setCfg(d); if (!online.configured) { toast("Compila tutti i campi", true); return render(); }
     const m = await online.test(); if (m) { toast(m, true); return render(); }
-    toast("Collegamento riuscito "); online.sync().then(render).catch(() => {}); render();
+    toast("Collegamento riuscito "); online.sync().then(ridisegna).catch(() => {}); render();
   } else if (f.dataset.form === "settings") { if ((await run(() => g.saveSettings(d))) !== undefined) toast("Impostazioni salvate"); render(); }
 });
 
@@ -638,9 +641,9 @@ const vErroreAvvio = (e) => `<h1>L'app non riesce a partire</h1><div class="card
   try { await g.init(); } catch (e) { console.error(e); $app.innerHTML = vErroreAvvio(e); return; }
   caches?.keys?.().then((k) => { S.versione = (k.find((x) => x.startsWith("nd-gest-")) || "").replace("nd-gest-", "versione "); }).catch(() => {});
   if (navigator.storage?.persist) navigator.storage.persist().then((v) => { S.persisted = v; }).catch(() => {});
-  window.addEventListener("online", () => ab.run().then(() => S.view === "home" && g.user && render()).catch(() => {}));
+  window.addEventListener("online", () => ab.run().then(() => S.view === "home" && g.user && ridisegna()).catch(() => {}));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") ab.run().catch(() => {}); });
-  online.start(() => { if (S.view === "online" || S.view === "home") render(); });
+  online.start(() => { if (S.view === "online" || S.view === "home") ridisegna(); });
   ab.run().catch(() => {}); // all'avvio: se c'è qualcosa da salvare, lo salva
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   render(); window.__ndAvviata = true;
