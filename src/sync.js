@@ -45,7 +45,7 @@ export class SyncEngine {
   /** consensi appena cambiati: di solito nessuno, quindi quasi zero letture (e il regalo vale dopo un paio di minuti, non mezz'ora) */
   async #consensi() {
     if (!this.g.user) return;
-    for (const c of await this.#facoltativa("consensi")) { await this.g.setConsent(c.id, !!c.on); await this.cloud.delete(`consensi/${c.id}`); }
+    for (const c of await this.#facoltativa("consensi")) { await this.g.setConsent(c.id, !!c.on, !!c.notifiche); await this.cloud.delete(`consensi/${c.id}`); }
   }
   async #dimenticati() {
     if (!this.g.user) return;
@@ -77,7 +77,7 @@ export class SyncEngine {
     for (const p of await this.cloud.list("profili")) {
       const c = this.g.data.customers.find((x) => x.uid === p.id);
       const on = !!p.consensoOfferte || !!p.consensoNotifiche; // email o notifiche: basta uno dei due
-      if (c && typeof p.consensoOfferte === "boolean" && on !== !!c.consensoOfferte) await this.g.setConsent(p.id, on);
+      if (c && typeof p.consensoOfferte === "boolean") await this.g.setConsent(p.id, on, !!p.consensoNotifiche); // se non è cambiato nulla non scrive
     }
     this.ultimiProfili = this.now();
   }

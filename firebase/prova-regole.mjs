@@ -81,8 +81,8 @@ await ok("telefono: indirizzo estraneo rifiutato", setDoc(doc(u1, `dispositivi/u
 await ok("telefono: il cliente NON li legge", getDocs(collection(u1, "dispositivi")), false);
 await ok("telefono: un altro NON lo toglie", deleteDoc(doc(u2, `dispositivi/u1_${H}`)), false);
 await ok("telefono: il cliente toglie il proprio", deleteDoc(doc(u1, `dispositivi/u1_${H}`)));
-await ok("consensi: il cliente avvisa del proprio cambio", setDoc(doc(u1, "consensi/u1"), { on: true, ts: 1 }));
-await ok("consensi: NON per un altro", setDoc(doc(u2, "consensi/u1"), { on: false, ts: 1 }), false);
+await ok("consensi: il cliente avvisa del proprio cambio", setDoc(doc(u1, "consensi/u1"), { on: true, notifiche: true, ts: 1 }));
+await ok("consensi: NON per un altro", setDoc(doc(u2, "consensi/u1"), { on: false, notifiche: false, ts: 1 }), false);
 await ok("consensi: l'operatore li elenca", getDocs(collection(op, "consensi")));
 await ok("coupon: chi accetta solo le notifiche li legge", (async () => { await setDoc(doc(u2, "profili/u2"), { ...profilo, consensoNotifiche: true }); return getDocs(collection(u2, "coupon")); })());
 await ok("profilo: l'operatore può spegnere le email", updateDoc(doc(op, "profili/u1"), { consensoOfferte: false }));

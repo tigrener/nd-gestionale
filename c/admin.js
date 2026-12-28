@@ -33,7 +33,7 @@ async function lista(nota) {
     h("button", { onclick: () => modulo() }, "➕ Nuovo coupon"), h("button", { class: "sec", onclick: () => avvisi() }, "📣 Avvisi ai clienti"),
     h("div", { class: "card", style: "margin-top:14px" }, h("h2", {}, `Coupon (${coupon.length})`), ...(coupon.length ? coupon.map((c) => { const [t, cl] = stato(c); return h("div", { class: "riga", style: "display:block" },
       h("div", { class: "riga", style: "border:0;padding:0" }, h("b", {}, c.titolo), h("span", { class: "tag " + cl }, t)), h("p", {}, c.testo), h("p", { class: "mut" }, `Dal ${dataIt(c.da)} al ${dataIt(c.a)} · usato da ${nUsi(c.id)} clienti`),
-      ...(c.id === "benvenuto" ? [h("p", { class: "mut" }, "È il regalo per chi accetta gli avvisi: si gestisce da «Avvisi ai clienti».")] : [
+      ...(c.id === "benvenuto" ? [h("p", { class: "mut" }, "È il regalo per chi attiva le notifiche: si gestisce da «Avvisi ai clienti».")] : [
       cl === "v" ? h("button", { onclick: () => avvisi(c) }, "Avvisa i clienti") : "",
       h("button", { class: "sec", onclick: () => modulo(c) }, "Modifica"),
       h("button", { class: "sec", onclick: async () => { try { await cloud.set(`coupon/${c.id}`, { ...campi(c), attivo: !c.attivo }); lista(c.attivo ? "Coupon disattivato." : "Coupon attivato."); } catch (e) { lista(MSG[e.code] || MSG.altro); } } }, c.attivo ? "Disattiva" : "Attiva"),

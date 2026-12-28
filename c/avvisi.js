@@ -91,10 +91,10 @@ export function apriAvvisi(ctx, bozza) {
     const salva = async (testo) => {
       if (VIETATO.test(testo)) return m.replaceChildren(box("Niente prezzi o euro."));
       try { const ora = Date.now(); // prima il coupon, poi l'annuncio: mai promettere un regalo che non c'è
-        if (testo) await cloud.set(`coupon/${REGALO}`, { titolo: `${testo} in regalo`, testo: "Grazie per aver attivato le offerte! Mostra il QR in giostra.", da: ora - 3600000, a: ora + ANNI5, attivo: true });
-        await cloud.set("impostazioni/avvisi", { ...pub, regalo: testo }); pub.regalo = testo; schermata(testo ? "Regalo attivo: ogni cliente può usarlo una volta sola." : "Il regalo non viene più annunciato. Chi ha accettato può ancora usare il suo coupon.", "ok");
+        if (testo) await cloud.set(`coupon/${REGALO}`, { titolo: `${testo} in regalo`, testo: "Grazie per aver attivato le notifiche! Mostra il QR in giostra.", da: ora - 3600000, a: ora + ANNI5, attivo: true });
+        await cloud.set("impostazioni/avvisi", { ...pub, regalo: testo }); pub.regalo = testo; schermata(testo ? "Regalo attivo: ogni cliente può usarlo una volta sola." : "Il regalo non viene più annunciato. Chi ha le notifiche attive può ancora usare il suo coupon.", "ok");
       } catch (e) { m.replaceChildren(box(errore(e))); } };
-    return h("div", { class: "card" }, h("h2", {}, "Regalo per chi accetta"), h("p", { class: "mut" }, pub.regalo ? `Attivo: ${pub.regalo}` : "Spento."), h("label", { for: "ar" }, "Cosa regali"), r, m,
+    return h("div", { class: "card" }, h("h2", {}, "Regalo per chi attiva le notifiche"), h("p", { class: "mut" }, pub.regalo ? `Attivo: ${pub.regalo}` : "Spento."), h("label", { for: "ar" }, "Cosa regali"), r, m,
       h("button", { class: "sec", onclick: () => r.value.trim() && salva(r.value.trim()) }, pub.regalo ? "Salva il regalo" : "Accendi il regalo"), pub.regalo ? h("button", { class: "sec", onclick: () => salva("") }, "Spegni il regalo") : "");
   }
   function impostazioni() {

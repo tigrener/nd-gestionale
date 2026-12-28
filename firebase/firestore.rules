@@ -91,9 +91,9 @@ service cloud.firestore {
       allow delete: if operatore() || (request.auth != null && id.matches(request.auth.uid + '_.*'));
       allow read: if operatore();
     }
-    // Il cliente ha appena cambiato idea sulle offerte: l'iPad lo legge al primo giro (così il regalo vale subito) e lo toglie.
+    // Il cliente ha appena cambiato idea sulle offerte: l'iPad lo legge al primo giro (così il regalo, che è solo per chi attiva le notifiche, vale subito) e lo toglie.
     match /consensi/{uid} {
-      allow create, update: if proprio(uid) && request.resource.data.keys().hasOnly(['on', 'ts']) && request.resource.data.on is bool && request.resource.data.ts is int;
+      allow create, update: if proprio(uid) && request.resource.data.keys().hasOnly(['on', 'notifiche', 'ts']) && request.resource.data.on is bool && request.resource.data.notifiche is bool && request.resource.data.ts is int;
       allow read, delete: if operatore();
     }
     // Tutto il resto è vietato.

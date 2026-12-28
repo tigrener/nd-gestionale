@@ -393,11 +393,11 @@ export class Gestionale {
     });
   }
   /** il cliente ha cambiato la scelta sulle offerte dal suo conto: aggiorna la scheda (non tocca i punti) */
-  async setConsent(uid, on) {
+  async setConsent(uid, on, notifiche = false) {
     this.#need("base");
     await this.#tx((t) => {
-      const c = t.all("customers").find((x) => x.uid === uid); if (!c || !!c.consensoOfferte === !!on) return;
-      c.consensoOfferte = !!on; t.put("customers", c); this.#log(t, { type: "consenso_cambiato", customerId: c.id, delta: 0, note: on ? "Ha accettato le offerte" : "Ha ritirato il consenso alle offerte" });
+      const c = t.all("customers").find((x) => x.uid === uid); if (!c || (!!c.consensoOfferte === !!on && !!c.consensoNotifiche === !!notifiche)) return;
+      c.consensoOfferte = !!on; c.consensoNotifiche = !!notifiche; t.put("customers", c); this.#log(t, { type: "consenso_cambiato", customerId: c.id, delta: 0, note: notifiche ? "Ha attivato le notifiche" : on ? "Ha accettato le offerte" : "Ha ritirato il consenso alle offerte" });
     });
   }
   /** cancella i dati personali dell'iscritto (richiesta di cancellazione): lo storico dei punti resta, senza email */
@@ -406,7 +406,7 @@ export class Gestionale {
     await this.#tx((t) => {
       const c = t.get("customers", customerId); if (!c) fail("Cliente non trovato.");
       if (c.uid) { const f = t.get("settings", "dimenticati") || { id: "dimenticati", uids: [] }; if (!f.uids.includes(c.uid)) f.uids.push(c.uid); t.put("settings", f); }
-      for (const k of ["uid", "email", "consensoOfferte", "iscritto"]) delete c[k];
+      for (const k of ["uid", "email", "consensoOfferte", "consensoNotifiche", "iscritto"]) delete c[k];
       t.put("customers", c); this.#log(t, { type: "iscritto_rimosso", customerId: c.id, delta: 0, note: "Dati online cancellati" });
     });
   }
@@ -434,6 +434,7 @@ export class Gestionale {
     if (c.da && now < c.da) return { ok: false, motivo: `Il coupon non è ancora valido (parte il ${new Date(c.da).toLocaleDateString("it-IT")}).`, coupon: c, cliente: cli.nome };
     if (c.a && now > c.a) return { ok: false, motivo: "Coupon scaduto.", coupon: c, cliente: cli.nome };
     if (!cli.consensoOfferte) return { ok: false, motivo: "Il cliente non ha accettato le offerte: il coupon non è valido.", coupon: c, cliente: cli.nome };
+    if (couponId === "benvenuto" && !cli.consensoNotifiche) return { ok: false, motivo: "Il regalo è solo per chi ha attivato le notifiche sul telefono.", coupon: c, cliente: cli.nome };
     const gia = usi.find((u) => u.couponId === couponId && u.uid === uid);
     if (gia) return { ok: false, motivo: `Coupon già usato il ${new Date(gia.ts).toLocaleString("it-IT")}.`, coupon: c, cliente: cli.nome };
     return { ok: true, coupon: c, cliente: cli.nome };
