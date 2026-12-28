@@ -96,7 +96,7 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Verificato sul sito vero: archivio dati e copie offline con i nomi di sempre (nessuna perdita di dati), nessuna violazione CSP, regole Firebase intatte.
 - Sito di anteprima separato: https://tigrener.github.io/nd-anteprima/ (aggiornabile con `bash scripts/pubblica-anteprima.sh`); copia di sicurezza della versione precedente: ramo `backup-prima-restyling`.
 
-## Avvisi ai clienti (28/12/2026, ramo `avvisi-clienti`, NON in produzione)
+## Avvisi ai clienti (28/12/2026, v29, IN PRODUZIONE dal 28/12/2026, spenti finché non si collega lo script; copia di prima: ramo `backup-prima-avvisi`)
 - Un solo "Invia" per email e notifiche sul telefono, regalo di 10 gettoni solo a chi attiva le notifiche (deciso da Riccardo), modalità prova accesa di partenza, registro degli invii, ripresa senza doppioni. Guida: `docs/AVVISI.md`.
 - **Provato solo con servizi finti** (Chrome e Safari del computer): pagina di gestione, pagina cliente, script eseguito in simulazione, cifratura con l'esempio ufficiale RFC 8291.
 - Regole di sicurezza provate con l'emulatore ufficiale: **76 controlli, 0 falliti** (Java 21; su Windows lanciare `node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only firestore --project demo-nd "node prova-regole.mjs"` dentro `firebase/`).
