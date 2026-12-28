@@ -358,7 +358,10 @@ async function startScan() {
   tick();
 }
 async function onScan(code) {
-  let res; try { await g.refresh(); const cp = parseCoupon(code); if (cp) { navigator.vibrate?.(60); return go("scan", { res: { kind: "coupon", cp, chk: g.checkCoupon(cp.couponId, cp.uid) } }); } code = parseVoucherCode(code); const look = g.lookupVoucher(code); res = look ? { kind: "info", look } : { kind: "unknown", code }; } catch (e) { res = { kind: "error", msg: e.message }; }
+  let res; try { await g.refresh(); const cp = parseCoupon(code); if (cp) { navigator.vibrate?.(60); let chk = g.checkCoupon(cp.couponId, cp.uid);
+    // il cliente può aver accettato le offerte un attimo fa: aggiorno e ricontrollo (al massimo 8 secondi, senza internet non aspetto)
+    if (!chk.ok && !/già usato/i.test(chk.motivo) && online.configured && navigator.onLine !== false) { toast("Controllo online…"); await Promise.race([online.sync(true), new Promise((r) => setTimeout(r, 8000))]); chk = g.checkCoupon(cp.couponId, cp.uid); }
+    return go("scan", { res: { kind: "coupon", cp, chk } }); } code = parseVoucherCode(code); const look = g.lookupVoucher(code); res = look ? { kind: "info", look } : { kind: "unknown", code }; } catch (e) { res = { kind: "error", msg: e.message }; }
   navigator.vibrate?.(60);
   go("scan", { res });
 }

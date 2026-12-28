@@ -6,11 +6,13 @@ service cloud.firestore {
     function operatore() { return request.auth != null && request.auth.uid == "__OPERATORE_UID__"; }
     function proprio(uid) { return request.auth != null && request.auth.uid == uid; }
     function profiloOk(d) {
-      return d.keys().hasOnly(['nome', 'email', 'consensoConto', 'consensoOfferte', 'ts'])
+      return d.keys().hasOnly(['nome', 'email', 'consensoConto', 'consensoOfferte', 'consensoNotifiche', 'ts'])
         && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
         && d.email is string && d.email.size() <= 120
-        && d.consensoConto == true && d.consensoOfferte is bool && d.ts is int;
+        && d.consensoConto == true && d.consensoOfferte is bool && d.get('consensoNotifiche', false) is bool && d.ts is int;
     }
+
+    function vuoleOfferte(p) { return p.consensoOfferte == true || p.get('consensoNotifiche', false) == true; }
 
     // Buoni: chi ha il link può leggere UN buono (non l'elenco). Scrive solo l'iPad (operatore).
     match /buoni/{key} {
@@ -32,6 +34,9 @@ service cloud.firestore {
     match /profili/{uid} {
       allow read: if proprio(uid) || operatore();
       allow create, update: if proprio(uid) && profiloOk(request.resource.data);
+      // l'operatore può solo SPEGNERE le email (chi si è tolto dal link in fondo all'email), mai accenderle
+      allow update: if operatore() && request.resource.data.consensoOfferte == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['consensoOfferte']);
       allow delete: if proprio(uid) || operatore();
     }
     // Richiesta di collegare un buono al proprio conto: il cliente può solo crearla una volta (mai modificarla).
@@ -58,13 +63,38 @@ service cloud.firestore {
     // Coupon: li vedono solo gli iscritti che hanno dato il consenso alle offerte; li scrive solo l'operatore.
     match /coupon/{id} {
       allow read: if operatore() || (request.auth != null
-        && get(/databases/$(database)/documents/profili/$(request.auth.uid)).data.consensoOfferte == true);
+        && vuoleOfferte(get(/databases/$(database)/documents/profili/$(request.auth.uid)).data));
       allow write: if operatore();
     }
     // Usi dei coupon: l'id è "<coupon>_<uid>": il cliente legge solo i propri; scrive solo l'iPad.
     match /usi/{id} {
       allow read: if operatore() || (request.auth != null && id.matches('.*_' + request.auth.uid));
       allow write: if operatore();
+    }
+    // Avvisi: chiave pubblica delle notifiche e testo del regalo (niente di riservato).
+    match /impostazioni/avvisi {
+      allow get: if true;
+      allow write: if operatore();
+    }
+    // Chiave privata delle notifiche, indirizzo dello script e registro degli invii: solo l'operatore.
+    match /privato/{id} { allow read, write: if operatore(); }
+    match /invii/{id} { allow read, write: if operatore(); }
+    // Telefoni che ricevono le notifiche: ognuno gestisce solo i propri; l'indirizzo deve essere di un vero servizio di notifiche.
+    match /dispositivi/{id} {
+      allow create, update: if request.auth != null && id.matches(request.auth.uid + '_[a-f0-9]{16}')
+        && request.resource.data.keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'ts'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.size() <= 1000
+        && request.resource.data.endpoint.matches('https://([a-z0-9-]+[.])*(fcm[.]googleapis[.]com|push[.]apple[.]com|push[.]services[.]mozilla[.]com|notify[.]windows[.]com)/.*')
+        && request.resource.data.p256dh is string && request.resource.data.p256dh.size() <= 120
+        && request.resource.data.auth is string && request.resource.data.auth.size() <= 40 && request.resource.data.ts is int;
+      allow delete: if operatore() || (request.auth != null && id.matches(request.auth.uid + '_.*'));
+      allow read: if operatore();
+    }
+    // Il cliente ha appena cambiato idea sulle offerte: l'iPad lo legge al primo giro (così il regalo vale subito) e lo toglie.
+    match /consensi/{uid} {
+      allow create, update: if proprio(uid) && request.resource.data.keys().hasOnly(['on', 'ts']) && request.resource.data.on is bool && request.resource.data.ts is int;
+      allow read, delete: if operatore();
     }
     // Tutto il resto è vietato.
     match /{document=**} { allow read, write: if false; }

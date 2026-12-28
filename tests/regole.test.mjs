@@ -10,10 +10,15 @@ test("nessuna scrittura aperta a tutti", () => { assert.doesNotMatch(R, /allow (
 test("buoni, membri, catalogo: scrive solo l'operatore", () => { for (const c of ["buoni", "membri", "catalogo"]) { const b = blocco(c); assert.match(b, /allow write: if operatore\(\)/, c); assert.doesNotMatch(b, /allow (create|update|delete)/, c); } });
 test("buoni: lettura singola per tutti, elenco solo operatore", () => { const b = blocco("buoni"); assert.match(b, /allow get: if true/); assert.match(b, /allow list: if operatore\(\)/); });
 test("richieste: il cliente può solo creare, con profilo e consenso", () => { const b = blocco("richieste"); assert.match(b, /allow create:/); assert.doesNotMatch(b, /allow (update|write)/); assert.match(b, /exists\(\/databases\/\$\(database\)\/documents\/profili/); });
-test("profilo: consenso al conto obbligatorio e solo i campi previsti", () => { assert.match(R, /consensoConto == true/); assert.match(R, /hasOnly\(\['nome', 'email', 'consensoConto', 'consensoOfferte', 'ts'\]\)/); });
+test("profilo: consenso al conto obbligatorio e solo i campi previsti", () => { assert.match(R, /consensoConto == true/); assert.match(R, /hasOnly\(\['nome', 'email', 'consensoConto', 'consensoOfferte', 'consensoNotifiche', 'ts'\]\)/); });
 test("l'UID dell'operatore è un segnaposto (nessun valore reale nel repository pubblico)", () => { assert.match(R, /__OPERATORE_UID__/); });
 
 test("coupon e usi: scrive solo l'operatore; i coupon si leggono solo con il consenso alle offerte", () => {
   for (const c of ["coupon", "usi"]) { const b = blocco(c); assert.match(b, /allow write: if operatore\(\)/, c); assert.doesNotMatch(b, /allow (create|update|delete)/, c); }
-  assert.match(blocco("coupon"), /consensoOfferte == true/); assert.match(blocco("usi"), /id\.matches\('\.\*_' \+ request\.auth\.uid\)/);
+  assert.match(blocco("coupon"), /vuoleOfferte\(get\(.*profili/); assert.match(R, /function vuoleOfferte\(p\) \{ return p\.consensoOfferte == true \|\| p\.get\('consensoNotifiche', false\) == true; \}/); assert.match(blocco("usi"), /id\.matches\('\.\*_' \+ request\.auth\.uid\)/);
+});
+
+test("avvisi: chiave privata, registro e telefoni li legge solo l'operatore; ognuno registra solo i propri telefoni", () => {
+  assert.match(R, /match \/privato\/\{id\} \{ allow read, write: if operatore\(\); \}/); assert.match(R, /match \/invii\/\{id\} \{ allow read, write: if operatore\(\); \}/);
+  const d = blocco("dispositivi"); assert.match(d, /allow read: if operatore\(\);/); assert.match(d, /request\.resource\.data\.uid == request\.auth\.uid/); assert.match(d, /endpoint\.matches\('https:/);
 });

@@ -1,6 +1,7 @@
 // Gestione dei coupon (computer o iPad). Si entra con email e password dell'operatore; i dati restano solo in questa pagina (memoria).
 import CONFIG from "./config.js";
 import { CloudClient } from "../src/cloud.js";
+import { apriAvvisi } from "./avvisi.js";
 const CFG = window.__ND_CFG || CONFIG; // window.__ND_CFG: solo per le prove automatiche
 const app = document.getElementById("app");
 const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const x of kids.flat()) e.append(x instanceof Node ? x : document.createTextNode(String(x))); return e; };
@@ -29,12 +30,14 @@ async function lista(nota) {
   coupon.sort((a, b) => (b.da || 0) - (a.da || 0));
   const stato = (c) => (!c.attivo ? ["Disattivato", "x"] : c.da && ora < c.da ? ["Non ancora valido", "u"] : c.a && ora > c.a ? ["Scaduto", "x"] : ["Attivo", "v"]);
   show(...(nota ? [h("div", { class: "ok", role: "status" }, nota)] : []),
-    h("button", { onclick: () => modulo() }, "➕ Nuovo coupon"),
+    h("button", { onclick: () => modulo() }, "➕ Nuovo coupon"), h("button", { class: "sec", onclick: () => avvisi() }, "📣 Avvisi ai clienti"),
     h("div", { class: "card", style: "margin-top:14px" }, h("h2", {}, `Coupon (${coupon.length})`), ...(coupon.length ? coupon.map((c) => { const [t, cl] = stato(c); return h("div", { class: "riga", style: "display:block" },
       h("div", { class: "riga", style: "border:0;padding:0" }, h("b", {}, c.titolo), h("span", { class: "tag " + cl }, t)), h("p", {}, c.testo), h("p", { class: "mut" }, `Dal ${dataIt(c.da)} al ${dataIt(c.a)} · usato da ${nUsi(c.id)} clienti`),
+      ...(c.id === "benvenuto" ? [h("p", { class: "mut" }, "È il regalo per chi accetta gli avvisi: si gestisce da «Avvisi ai clienti».")] : [
+      cl === "v" ? h("button", { onclick: () => avvisi(c) }, "Avvisa i clienti") : "",
       h("button", { class: "sec", onclick: () => modulo(c) }, "Modifica"),
       h("button", { class: "sec", onclick: async () => { try { await cloud.set(`coupon/${c.id}`, { ...campi(c), attivo: !c.attivo }); lista(c.attivo ? "Coupon disattivato." : "Coupon attivato."); } catch (e) { lista(MSG[e.code] || MSG.altro); } } }, c.attivo ? "Disattiva" : "Attiva"),
-      h("button", { class: "bad", onclick: () => elimina(c) }, "Elimina")); }) : [h("p", { class: "mut" }, "Ancora nessun coupon.")])),
+      h("button", { class: "bad", onclick: () => elimina(c) }, "Elimina")])); }) : [h("p", { class: "mut" }, "Ancora nessun coupon.")])),
     h("p", { class: "mut" }, "I coupon arrivano all'iPad da soli (basta Internet). Ogni cliente può usarne uno una sola volta."));
 }
 const campi = (c) => ({ titolo: c.titolo, testo: c.testo, da: c.da, a: c.a, attivo: !!c.attivo });
@@ -57,6 +60,7 @@ function modulo(c) {
   });
   show(f);
 }
+const avvisi = (c) => apriAvvisi({ cloud, h, show, MSG, VIETATO, indietro: lista }, c ? { titolo: c.titolo, testo: c.testo } : null);
 function elimina(c) {
   show(h("div", { class: "card" }, h("h1", {}, "Eliminare il coupon?"), h("p", {}, `«${c.titolo}» sparirà dai conti dei clienti. Chi lo ha già usato resta registrato.`),
     h("button", { class: "bad", onclick: async () => { try { await cloud.delete(`coupon/${c.id}`); lista("Coupon eliminato."); } catch (e) { lista(MSG[e.code] || MSG.altro); } } }, "Sì, elimina"), h("button", { class: "sec", onclick: () => lista() }, "No, torna indietro")));

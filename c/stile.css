@@ -24,3 +24,6 @@ button.sec{background:var(--card2);border-color:var(--line);color:var(--tx);box-
 .tag.v{background:rgba(53,196,124,.14);border-color:rgba(53,196,124,.4);color:var(--ok)}.tag.x{background:rgba(255,107,115,.14);border-color:rgba(255,107,115,.4);color:var(--bad)}.tag.u{background:rgba(242,169,59,.14);border-color:rgba(242,169,59,.4);color:var(--warn)}
 footer{text-align:center;padding:16px;font-size:14px}footer a{color:var(--mut)}
 .qrc{background:#fff;padding:10px;border-radius:var(--r2);display:inline-block}.qrc svg{width:min(260px,100%);height:auto;display:block}
+.regalo{background:rgba(242,169,59,.14);border:1px solid rgba(242,169,59,.45);color:var(--warn);border-radius:var(--r2);padding:12px;font-weight:700;font-size:18px;margin:0 0 12px}
+ol{padding-left:22px;margin:8px 0}li{margin:0 0 8px}
+textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--line);background:var(--bg2);color:var(--tx);border-radius:var(--r2);min-height:110px;resize:vertical}textarea:focus{outline:2px solid var(--red2);outline-offset:1px}

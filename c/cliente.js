@@ -2,6 +2,7 @@
 import CONFIG from "./config.js";
 import qrcode from "../src/vendor/qrcode.mjs";
 import { couponUrl } from "../src/link.js";
+import { deb64u } from "../src/push.js";
 const CFG = window.__ND_CFG || CONFIG; // window.__ND_CFG: solo per le prove automatiche
 const FS = () => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(CFG.projectId)}/databases/(default)/documents`;
 const KEY = () => encodeURIComponent(CFG.apiKey);
@@ -18,6 +19,12 @@ export async function voucherKey(codice) { const d = await crypto.subtle.digest(
 class Errore extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const MSG = { rete: "Non c'è connessione a Internet. Riprova tra poco.", quota: "Il servizio è momentaneamente non disponibile. Riprova più tardi.", permesso: "Non hai il permesso di vedere questa pagina. Prova a entrare di nuovo.", altro: "Qualcosa non ha funzionato. Riprova tra poco." };
 const msg = (e) => MSG[e?.code] || MSG.altro;
+
+// ---------- telefono ----------
+const APERTA = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; // aperta dall'icona sulla Home
+const IPHONE = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const CARTELLA = location.pathname.replace(/[^/]*$/, "");
+const biscotto = (v, sec) => { document.cookie = `nd_passa=${v}; path=${CARTELLA}; max-age=${sec}; samesite=strict${location.protocol === "https:" ? "; secure" : ""}`; };
 
 // ---------- valori Firestore ----------
 const enc = (v) => typeof v === "string" ? { stringValue: v } : typeof v === "boolean" ? { booleanValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { nullValue: null };
@@ -96,11 +103,19 @@ function vIscrizione(key, nome = "", email = "") {
 }
 function vEntra() {
   const f = h("form", { class: "card", novalidate: "" }, h("h1", {}, "Entra nel tuo conto"), h("p", { class: "mut" }, "Niente password: ti mandiamo un link via email."),
-    h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email", value: LS.getItem("nd_c_email") || "" }), h("div", { id: "m" }), h("button", { type: "submit" }, "Invia il link"));
+    h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email", value: LS.getItem("nd_c_email") || "" }), h("div", { id: "m" }), h("button", { type: "submit" }, "Invia il link"),
+    ...(APERTA() ? [incollaLink()] : []));
   f.addEventListener("submit", async (ev) => { ev.preventDefault(); const e = f.querySelector("#e").value.trim(), m = f.querySelector("#m");
     if (!/^\S+@\S+\.\S+$/.test(e)) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Controlla l'email: sembra incompleta."));
     try { await inviaLink(e, ""); LS.setItem("nd_c_email", e); show(h("div", { class: "card" }, h("h1", {}, "Controlla la tua email"), h("p", {}, "Apri il messaggio e tocca il link per entrare."))); } catch (er) { m.replaceChildren(errBox(er)); } });
   show(f);
+}
+/** dall'icona sulla Home il link dell'email si aprirebbe in Safari: qui si può incollare */
+function incollaLink() {
+  const i = h("input", { id: "l", type: "text", autocapitalize: "off", autocomplete: "off" }), m = h("div", {});
+  return h("div", {}, h("label", { for: "l" }, "Hai già ricevuto l'email?"), h("p", { class: "mut" }, "Tieni premuto il link nell'email, scegli Copia e incollalo qui."), i, m,
+    h("button", { type: "button", class: "sec", onclick: () => { let q = null; try { q = new URL(i.value.trim()).searchParams; if (!q.get("oobCode") && q.get("link")) q = new URL(q.get("link")).searchParams; } catch { /* non è un link */ }
+      if (!q?.get("oobCode")) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Questo non sembra il link dell'email.")); rientro(q.get("oobCode"), ""); } }, "Entra con il link"));
 }
 async function inviaLink(email, key) {
   const url = location.origin + location.pathname + (key ? `?b=${key}` : "");
@@ -142,8 +157,8 @@ async function collega(key, dati, silenzioso) {
 async function vConto() {
   const s = sess(); if (!s) return vEntra();
   show(h("p", {}, "Carico il tuo conto…"));
-  let m, cat, rif, prof;
-  try { [m, cat, prof] = await Promise.all([getDoc(`membri/${s.uid}`), listDocs("catalogo"), getDoc(`profili/${s.uid}`)]); } catch (e) { return show(errBox(e), h("button", { onclick: () => vConto() }, "Riprova")); }
+  let m, cat, rif, prof, imp;
+  try { [m, cat, prof, imp] = await Promise.all([getDoc(`membri/${s.uid}`), listDocs("catalogo"), getDoc(`profili/${s.uid}`), getDoc("impostazioni/avvisi", false).catch(() => null)]); } catch (e) { return show(errBox(e), h("button", { onclick: () => vConto() }, "Riprova")); }
   const k = [];
   if (!m) {
     const ultimo = LS.getItem("nd_c_key"); if (ultimo) try { rif = await getDoc(`rifiutate/${ultimo}`); } catch { /* non importante */ }
@@ -153,7 +168,7 @@ async function vConto() {
     k.push(h("div", { class: "card" }, h("p", { class: "mut" }, `Ciao ${m.nome}`), h("div", { class: "punti" }, `${fmt(m.punti)} punti`), h("p", { class: "mut" }, `Ultimo aggiornamento dei punti: ${ora(m.aggiornato)}`)));
     k.push(h("div", { class: "card" }, h("h2", {}, "I tuoi buoni"), ...(m.buoni?.length ? m.buoni.map((b) => h("div", { class: "riga" }, h("span", {}, `${fmt(b.punti)} punti · ${ora(b.emesso)}`), tag(b.stato))) : [h("p", { class: "mut" }, "Non hai ancora buoni.")])));
   }
-  if (m && prof) k.push(await cardOfferte(s.uid, prof));
+  if (m && prof) k.push(...[await cardOfferte(s.uid, prof, imp), await cardNotifiche(prof, imp)].filter(Boolean));
   const prem = cat.sort((a, b) => a.punti - b.punti || a.nome.localeCompare(b.nome));
   k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"), ...(prem.length ? prem.map((p) => h("div", { class: "riga" }, h("span", {}, p.nome, h("br"), h("span", { class: "mut" }, `${fmt(p.punti)} punti`)), h("span", { class: "tag " + (p.disp === "esaurito" ? "x" : p.disp === "ultimi" ? "u" : "v") }, DISP[p.disp] || ""))) : [h("p", { class: "mut" }, "Il catalogo arriverà presto.")]), h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
   k.push(h("button", { class: "sec", onclick: () => { setSess(null); LS.removeItem("nd_c_pend"); vEntra(); } }, "Esci"));
@@ -165,13 +180,19 @@ function qrCoupon(id, uid) {
   const q = qrcode(0, "M"); q.addData(couponUrl(id, uid, new URL("../", location.href).href)); q.make();
   const d = h("div", { class: "qrc", role: "img", "aria-label": "QR del coupon da mostrare in giostra" }); d.innerHTML = q.createSvgTag(4, 4); return d; // SVG generato qui, senza testi dell'utente
 }
+/** salva le scelte e avvisa l'iPad (che altrimenti lo saprebbe solo dopo mezz'ora) */
+async function salvaScelte(prof, email, notifiche) {
+  const s = sess(), ts = Date.now();
+  await putDoc(`profili/${s.uid}`, { nome: prof.nome, email: prof.email, consensoConto: true, consensoOfferte: email, ...(notifiche || prof.consensoNotifiche != null ? { consensoNotifiche: notifiche } : {}), ts });
+  try { await putDoc(`consensi/${s.uid}`, { on: email || notifiche, ts }); } catch { /* l'iPad lo scopre comunque rileggendo i profili */ }
+}
 async function setOfferte(prof, on) {
-  const s = sess();
-  try { await putDoc(`profili/${s.uid}`, { nome: prof.nome, email: prof.email, consensoConto: true, consensoOfferte: on, ts: Date.now() }); vConto(); }
+  try { if (!on) await togliTelefono(); await salvaScelte(prof, on, on && !!prof.consensoNotifiche); vConto(); }
   catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
 }
-async function cardOfferte(uid, prof) {
-  if (!prof.consensoOfferte) return h("div", { class: "card" }, h("h2", {}, "Offerte non attive"), h("p", { class: "mut" }, "Se vuoi ricevere coupon e offerte, attivale quando vuoi. Puoi cambiare idea in ogni momento."), h("button", { onclick: () => setOfferte(prof, true) }, "Attiva le offerte"));
+const regalo = (imp) => (imp?.regalo ? [h("p", { class: "regalo" }, `${imp.regalo} in regalo se attivi le offerte via email o le notifiche`)] : []);
+async function cardOfferte(uid, prof, imp) {
+  if (!prof.consensoOfferte && !prof.consensoNotifiche) return h("div", { class: "card" }, h("h2", {}, "Offerte non attive"), ...regalo(imp), h("p", { class: "mut" }, `Ti mandiamo coupon e offerte via email.${imp?.regalo ? " Il regalo vale una volta sola." : ""} Puoi cambiare idea in ogni momento.`), h("button", { onclick: () => setOfferte(prof, true) }, "Attiva le offerte via email"));
   let lista;
   try {
     const ora0 = Date.now(), tutti = (await listDocs("coupon")).filter((c) => c.attivo && (!c.da || ora0 >= c.da) && (!c.a || ora0 <= c.a));
@@ -181,13 +202,51 @@ async function cardOfferte(uid, prof) {
     h("div", { class: "riga", style: "border:0;padding:0" }, h("b", {}, c.titolo), c.usato ? h("span", { class: "tag u" }, "Già usato") : h("span", { class: "tag v" }, "Valido")),
     h("p", {}, c.testo), h("p", { class: "mut" }, c.a ? `Valido fino al ${new Date(c.a).toLocaleDateString("it-IT")}` : ""),
     c.usato ? "" : h("div", {}, qrCoupon(c.id, uid), h("p", { class: "mut" }, "Mostra questo QR in giostra: il coupon si usa una sola volta.")))) : [h("p", { class: "mut" }, "Al momento non ci sono coupon attivi. Torna a trovarci!")];
-  return h("div", { class: "card" }, h("h2", {}, "I tuoi coupon"), ...righe, h("button", { class: "sec", onclick: () => setOfferte(prof, false) }, "Non voglio più ricevere offerte"));
+  return h("div", { class: "card" }, h("h2", {}, "I tuoi coupon"), ...righe, prof.consensoOfferte ? "" : h("button", { class: "sec", onclick: () => setOfferte(prof, true) }, "Mandatemi le offerte anche via email"), h("button", { class: "sec", onclick: () => setOfferte(prof, false) }, "Non voglio più ricevere offerte"));
+}
+// ---------- notifiche sul telefono ----------
+async function iscrizione() { const r = await navigator.serviceWorker.getRegistration("./"); return r?.pushManager ? r.pushManager.getSubscription() : null; }
+async function idTelefono(endpoint) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)); return `${sess().uid}_${[...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("")}`; }
+async function salvaTelefono(sub) {
+  const j = sub.toJSON(), id = await idTelefono(j.endpoint); if (LS.getItem("nd_c_tel") === id) return;
+  await putDoc(`dispositivi/${id}`, { uid: sess().uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ts: Date.now() }); LS.setItem("nd_c_tel", id);
+}
+async function togliTelefono() {
+  const id = LS.getItem("nd_c_tel"); if (id) { await delDoc(`dispositivi/${id}`); LS.removeItem("nd_c_tel"); }
+  try { await (await iscrizione())?.unsubscribe(); } catch { /* il telefono non è più nell'elenco: non riceverà nulla */ }
+}
+async function attivaNotifiche(prof, imp) {
+  const permesso = await Notification.requestPermission(); // per prima: deve seguire subito il tocco
+  if (permesso !== "granted") return vConto();
+  show(h("p", {}, "Attivo le notifiche…"));
+  try {
+    await navigator.serviceWorker.register("sw.js", { scope: "./" }); const r = await navigator.serviceWorker.ready;
+    const vecchia = await r.pushManager.getSubscription(); if (vecchia) await vecchia.unsubscribe();
+    LS.removeItem("nd_c_tel"); await salvaTelefono(await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deb64u(imp.chiave) }));
+    await salvaScelte(prof, !!prof.consensoOfferte, true); vConto();
+  } catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
+}
+async function cardNotifiche(prof, imp) {
+  if (!imp?.chiave) return null; // servizio non ancora preparato
+  const card = (...k) => h("div", { class: "card" }, h("h2", {}, "Notifiche sul telefono"), ...k);
+  if (!("Notification" in window && "serviceWorker" in navigator && "PushManager" in window)) {
+    if (!IPHONE() || APERTA()) return null;
+    const s = sess(); biscotto(encodeURIComponent(JSON.stringify({ uid: s.uid, email: s.email, r: s.refreshToken })), 600); // 10 minuti: l'icona sulla Home si apre già con il conto
+    return card(h("p", {}, "Su iPhone servono tre passi:"), h("ol", {}, h("li", {}, "Tocca il pulsante Condividi di Safari (il quadrato con la freccia)."), h("li", {}, "Scegli «Aggiungi alla schermata Home»."), h("li", {}, "Apri la nuova icona e tocca «Attiva le notifiche».")));
+  }
+  if (Notification.permission === "denied") return card(h("p", { class: "mut" }, "Le notifiche sono bloccate su questo telefono. Per riceverle, permettile nelle impostazioni del telefono."));
+  const sub = Notification.permission === "granted" && prof.consensoNotifiche ? await iscrizione().catch(() => null) : null;
+  if (sub) {
+    try { await salvaTelefono(sub); } catch { /* riprova alla prossima apertura */ }
+    return card(h("p", {}, h("span", { class: "tag v" }, "Attive su questo telefono")), h("button", { class: "sec", onclick: async () => { try { await togliTelefono(); await salvaScelte(prof, !!prof.consensoOfferte, false); vConto(); } catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); } } }, "Disattiva le notifiche"));
+  }
+  return card(h("p", { class: "mut" }, "Ti avvisiamo quando c'è un'offerta o un coupon nuovo. Puoi cambiare idea in ogni momento."), h("button", { onclick: () => attivaNotifiche(prof, imp) }, "Attiva le notifiche"));
 }
 /** toglie dall'elenco di accesso di Firebase l'utente stesso (con la sua email): senza questo l'email resterebbe là anche dopo "Cancella il mio conto" */
 async function eliminaAccesso() { await call(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${KEY()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await token() }) }); }
 function cancella() {
   show(h("div", { class: "card" }, h("h1", {}, "Cancellare il conto?"), h("p", {}, "Cancelliamo il tuo nome, la tua email e i tuoi consensi. Il tuo storico nella giostra resta senza i tuoi dati personali."),
-    h("button", { class: "bad", onclick: async () => { const s = sess(); try { await createDoc("cancellazioni", s.uid, { uid: s.uid, ts: Date.now() }); await delDoc(`profili/${s.uid}`); } catch (e) { if (e.code !== "esiste") return show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
+    h("button", { class: "bad", onclick: async () => { const s = sess(); try { await togliTelefono().catch(() => {}); await createDoc("cancellazioni", s.uid, { uid: s.uid, ts: Date.now() }); await delDoc(`profili/${s.uid}`); } catch (e) { if (e.code !== "esiste") return show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
       try { await eliminaAccesso(); } catch { /* i dati sono già cancellati: l'accesso resta da togliere a mano dalla console (vedi docs/PRIVACY-PER-CONSULENTE.md) */ } setSess(null); LS.removeItem("nd_c_pend"); LS.removeItem("nd_c_email"); show(h("div", { class: "ok" }, "Fatto: abbiamo preso in carico la cancellazione del tuo conto.")); } }, "Sì, cancella"),
     h("button", { class: "sec", onclick: () => vConto() }, "No, torna indietro")));
 }
@@ -195,6 +254,9 @@ function cancella() {
 // ---------- avvio ----------
 (async function avvia() {
   if (!CFG.projectId || CFG.projectId === "DA-COMPILARE") return nonAttivo();
+  const passa = document.cookie.match(/(?:^|; )nd_passa=([^;]+)/);
+  if (passa && APERTA()) { const d = json(decodeURIComponent(passa[1])); if (d?.r && !sess()) { setSess({ uid: d.uid, email: d.email, idToken: "", refreshToken: d.r, exp: 0 }); LS.setItem("nd_c_email", d.email); } biscotto("", 0); }
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "aggiorna" && sess()) vConto(); });
   const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
   if (q.get("oobCode")) return rientro(q.get("oobCode"), q.get("b") || "");
   if (hash.get("b")) return vBuono(decodeURIComponent(hash.get("b")));

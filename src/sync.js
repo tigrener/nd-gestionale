@@ -21,7 +21,7 @@ export class SyncEngine {
   async #run() {
     const st = this.status; st.inCorso = true; st.richiesteNuove = 0;
     try {
-      await this.#richieste(); await this.#dimenticati(); await this.#coupon(); await this.#profili(); await this.#specchio();
+      await this.#richieste(); await this.#consensi(); await this.#dimenticati(); await this.#coupon(); await this.#profili(); await this.#specchio();
       st.ultimoOk = this.now(); st.errore = null;
     } catch (e) {
       st.errore = e instanceof CloudError ? { code: e.code, msg: e.message } : { code: "altro", msg: String(e?.message || e) };
@@ -40,6 +40,13 @@ export class SyncEngine {
       await this.cloud.delete(`richieste/${r.id}`);
     }
   }
+  /** raccolte nuove: se le regole online non sono ancora aggiornate il resto della sincronizzazione deve andare avanti */
+  async #facoltativa(col) { try { return await this.cloud.list(col); } catch (e) { if (e.code === "permesso") return []; throw e; } }
+  /** consensi appena cambiati: di solito nessuno, quindi quasi zero letture (e il regalo vale dopo un paio di minuti, non mezz'ora) */
+  async #consensi() {
+    if (!this.g.user) return;
+    for (const c of await this.#facoltativa("consensi")) { await this.g.setConsent(c.id, !!c.on); await this.cloud.delete(`consensi/${c.id}`); }
+  }
   async #dimenticati() {
     if (!this.g.user) return;
     if (this.g.user.ruolo === "admin") { // richieste di cancellazione dei clienti: le esegue solo l'amministratore
@@ -49,7 +56,9 @@ export class SyncEngine {
         await this.cloud.delete(`cancellazioni/${r.id}`);
       }
     }
-    for (const uid of this.g.pendingForget()) {
+    const via = this.g.pendingForget(), telefoni = via.length ? await this.#facoltativa("dispositivi") : [];
+    for (const uid of via) {
+      for (const d of telefoni) if (d.uid === uid) await this.cloud.delete(`dispositivi/${d.id}`);
       await this.cloud.delete(`membri/${uid}`); await this.cloud.delete(`profili/${uid}`);
       this.hash.delete(`membri/${uid}`); await this.g.ackForget(uid);
     }
@@ -67,7 +76,8 @@ export class SyncEngine {
     if (!this.g.user || this.now() - this.ultimiProfili < 30 * 60_000) return;
     for (const p of await this.cloud.list("profili")) {
       const c = this.g.data.customers.find((x) => x.uid === p.id);
-      if (c && typeof p.consensoOfferte === "boolean" && p.consensoOfferte !== !!c.consensoOfferte) await this.g.setConsent(p.id, p.consensoOfferte);
+      const on = !!p.consensoOfferte || !!p.consensoNotifiche; // email o notifiche: basta uno dei due
+      if (c && typeof p.consensoOfferte === "boolean" && on !== !!c.consensoOfferte) await this.g.setConsent(p.id, on);
     }
     this.ultimiProfili = this.now();
   }

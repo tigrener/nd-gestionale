@@ -95,3 +95,8 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Novità d'uso: schermata punti con pulsanti rapidi che si sommano, tastierino anche per i buoni gialli, etichetta gialla evidente per i buoni omaggio, icone uniformi.
 - Verificato sul sito vero: archivio dati e copie offline con i nomi di sempre (nessuna perdita di dati), nessuna violazione CSP, regole Firebase intatte.
 - Sito di anteprima separato: https://tigrener.github.io/nd-anteprima/ (aggiornabile con `bash scripts/pubblica-anteprima.sh`); copia di sicurezza della versione precedente: ramo `backup-prima-restyling`.
+
+## Avvisi ai clienti (28/12/2026, ramo `avvisi-clienti`, NON in produzione)
+- Un solo "Invia" per email e notifiche sul telefono, regalo di 10 gettoni a chi accetta (deciso da Riccardo), modalità prova accesa di partenza, registro degli invii, ripresa senza doppioni. Guida: `docs/AVVISI.md`.
+- **Provato solo con servizi finti** (Chrome e Safari del computer): pagina di gestione, pagina cliente, script eseguito in simulazione, cifratura con l'esempio ufficiale RFC 8291.
+- **NON provato**: regole con l'emulatore (serve Java 11 o più recente), script Google vero, email vera, notifica su Android e iPhone veri, passaggio del conto all'icona sulla Home di un iPhone vero.

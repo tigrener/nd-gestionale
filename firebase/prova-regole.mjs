@@ -66,5 +66,28 @@ await ok("operatore: legge e consuma le richieste", getDoc(doc(op, "richieste/k1
 await ok("operatore: cancella una richiesta", deleteDoc(doc(op, "richieste/k1")));
 await ok("operatore: scrive una richiesta rifiutata", setDoc(doc(op, "rifiutate/k8"), { uid: "u2", motivo: "x", ts: 1 }));
 await ok("operatore: cancella un profilo (cancellazione)", deleteDoc(doc(op, "profili/u1")));
+// ---- avvisi ----
+const tel = { uid: "u1", endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "B".repeat(87), auth: "a".repeat(22), ts: 1 }, H = "0123456789abcdef";
+await env.withSecurityRulesDisabled(async (c) => { const d = c.firestore(); for (const u of ["u1", "u2"]) await setDoc(doc(d, "profili/" + u), { ...profilo, consensoOfferte: u === "u1" }); await setDoc(doc(d, "privato/avvisi"), { priv: "x" }); await setDoc(doc(d, "impostazioni/avvisi"), { chiave: "x", regalo: "" }); });
+await ok("impostazioni avvisi: le legge chiunque", getDoc(doc(anon, "impostazioni/avvisi")));
+await ok("impostazioni avvisi: il cliente NON le cambia", setDoc(doc(u1, "impostazioni/avvisi"), { chiave: "y" }), false);
+await ok("chiave privata: il cliente NON la legge", getDoc(doc(u1, "privato/avvisi")), false);
+await ok("chiave privata: l'operatore elenca (è il controllo dello script)", getDocs(collection(op, "privato")));
+await ok("chiave privata: il cliente NON elenca (lo script lo rifiuta)", getDocs(collection(u1, "privato")), false);
+await ok("telefono: il cliente registra il proprio", setDoc(doc(u1, `dispositivi/u1_${H}`), tel));
+await ok("telefono: indirizzo Apple accettato", setDoc(doc(u1, `dispositivi/u1_${H}`), { ...tel, endpoint: "https://web.push.apple.com/abc" }));
+await ok("telefono: NON per un altro", setDoc(doc(u2, `dispositivi/u1_${H}`), tel), false);
+await ok("telefono: indirizzo estraneo rifiutato", setDoc(doc(u1, `dispositivi/u1_${H}`), { ...tel, endpoint: "https://cattivo.example/fcm.googleapis.com/" }), false);
+await ok("telefono: il cliente NON li legge", getDocs(collection(u1, "dispositivi")), false);
+await ok("telefono: un altro NON lo toglie", deleteDoc(doc(u2, `dispositivi/u1_${H}`)), false);
+await ok("telefono: il cliente toglie il proprio", deleteDoc(doc(u1, `dispositivi/u1_${H}`)));
+await ok("consensi: il cliente avvisa del proprio cambio", setDoc(doc(u1, "consensi/u1"), { on: true, ts: 1 }));
+await ok("consensi: NON per un altro", setDoc(doc(u2, "consensi/u1"), { on: false, ts: 1 }), false);
+await ok("consensi: l'operatore li elenca", getDocs(collection(op, "consensi")));
+await ok("coupon: chi accetta solo le notifiche li legge", (async () => { await setDoc(doc(u2, "profili/u2"), { ...profilo, consensoNotifiche: true }); return getDocs(collection(u2, "coupon")); })());
+await ok("profilo: l'operatore può spegnere le email", updateDoc(doc(op, "profili/u1"), { consensoOfferte: false }));
+await ok("profilo: l'operatore NON può accenderle", updateDoc(doc(op, "profili/u1"), { consensoOfferte: true }), false);
+await ok("profilo: l'operatore NON cambia altro", updateDoc(doc(op, "profili/u1"), { nome: "X" }), false);
+await ok("registro invii: il cliente NON lo legge", getDocs(collection(u1, "invii")), false);
 await ok("tutto il resto è vietato anche all'operatore", setDoc(doc(op, "altro/x"), { a: 1 }), false);
 await env.cleanup(); console.log(`\n${n} controlli riusciti, ${ko} falliti`); process.exit(ko ? 1 : 0);
