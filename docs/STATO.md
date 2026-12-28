@@ -100,4 +100,5 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Un solo "Invia" per email e notifiche sul telefono, regalo di 10 gettoni solo a chi attiva le notifiche (deciso da Riccardo), modalità prova accesa di partenza, registro degli invii, ripresa senza doppioni. Guida: `docs/AVVISI.md`.
 - **Provato solo con servizi finti** (Chrome e Safari del computer): pagina di gestione, pagina cliente, script eseguito in simulazione, cifratura con l'esempio ufficiale RFC 8291.
 - Regole di sicurezza provate con l'emulatore ufficiale: **76 controlli, 0 falliti** (Java 21; su Windows lanciare `node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only firestore --project demo-nd "node prova-regole.mjs"` dentro `firebase/`).
+- Regole PUBBLICATE su Firebase il 28/12/2026 e controllate dall'esterno. Per tornare indietro: cronologia di Firebase, versione del 21/12/2026 18:15.
 - **NON provato**: script Google vero, email vera, notifica su Android e iPhone veri, passaggio del conto all'icona sulla Home di un iPhone vero.
