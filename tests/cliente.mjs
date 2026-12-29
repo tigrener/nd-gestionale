@@ -83,6 +83,19 @@ await p.goto(`${BASE}c/#b=${COD}`).catch(() => {}); await p.evaluate(() => { loc
 await p.goto(`${BASE}c/?b=${K}&oobCode=OOB&mode=signIn`); await p.waitForSelector("text=già collegato a un altro conto"); assert.doesNotMatch(await testo(p), /Quasi fatto/); ok("buono rifiutato: spiegazione chiara al cliente"); await ctx.close();
 
 
+// ---- conto con buoni validi: in grande quello che il cliente ha davvero, e un secondo buono si aggiunge ----
+{
+  const K2 = key("ND-EF56-GH78"), B = (k, punti, stato) => ({ key: k, punti, stato, emesso: 5 }), membro = (punti, ...buoni) => F({ nome: "Marco", punti, buoni, aggiornato: 1 });
+  srv = finto({ "membri/u1": membro(0, B(K, 500, "disponibile"), B("x", 900, "utilizzato")), "profili/u1": F({ nome: "Marco", email: "m@example.it", consensoConto: true, consensoOfferte: false, ts: 1 }), [`buoni/${K2}`]: F({ punti: 300, stato: "disponibile", emesso: 1, scade: null }), ...premi }); ({ ctx, p } = await pagina(srv, 360));
+  await p.goto(`${BASE}c/`); await p.evaluate(() => localStorage.setItem("nd_c_sess", JSON.stringify({ uid: "u1", email: "m@example.it", idToken: "T", refreshToken: "R", exp: Date.now() + 3e6 })));
+  const grande = () => p.locator(".punti").innerText(); await p.goto(`${BASE}c/`); await p.waitForSelector(".punti"); assert.equal(await grande(), "500 punti"); assert.match(await testo(p), /nel tuo buono valido/); ok("conto con un buono da 500 valido: in grande 500 punti, non 0 (i buoni usati non contano)");
+  await p.goto("about:blank"); await p.goto(`${BASE}c/#b=ND-EF56-GH78`); await p.click("text=Collega al mio conto"); await p.waitForSelector("text=Buono in arrivo"); assert.ok(srv.docs.has(`richieste/${K2}`)); ok("secondo buono: il cliente vede che sta arrivando");
+  srv.docs.set("membri/u1", membro(100, B(K, 500, "disponibile"), B(K2, 300, "disponibile"))); await p.click("button:has-text('Aggiorna')"); await p.waitForSelector("text=900 punti"); t = await testo(p);
+  assert.match(t, /800 sono nei tuoi 2 buoni validi/); assert.doesNotMatch(t, /in arrivo/); assert.equal(await p.evaluate(() => localStorage.getItem("nd_c_key")), null); ok("secondo buono arrivato: totale giusto e l'avviso sparisce");
+  await p.evaluate((k) => { localStorage.setItem("nd_c_key", k); localStorage.setItem("nd_c_key_ts", String(Date.now())); }, "z"); srv.docs.set("rifiutate/z", F({ uid: "u1", motivo: "Buono già collegato a un altro conto.", ts: 1 }));
+  await p.goto("about:blank"); await p.goto(`${BASE}c/`); await p.waitForSelector("text=già collegato a un altro conto"); assert.equal(await grande(), "900 punti"); ok("secondo buono rifiutato: spiegato, e il conto resta visibile"); assert.deepEqual(p.errs, []); await ctx.close();
+}
+
 // ---- coupon nel conto del cliente ----
 {
   const now = Date.now(), GG = 86400000, PROF = (on) => F({ nome: "Marco", email: "m@example.it", consensoConto: true, consensoOfferte: on, ts: 1 });

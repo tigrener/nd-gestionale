@@ -125,3 +125,10 @@ test("consenso offerte: i profili si leggono ogni 30 minuti (non a ogni giro): q
   t += 60_000; await s.run(); assert.equal(g.data.customers[0].consensoOfferte, true); // troppo presto: non riletto
   t += 31 * 60_000; await s.run(); assert.equal(g.data.customers[0].consensoOfferte, false);
 });
+
+test("buono di un cliente occasionale: l'iscrizione riesce e il conto online mostra il buono", async () => {
+  const { g, cloud, s } = await setup(); const r = await g.addRiquadro({ punti: 500 }), vid = await g.issueVoucher(r), k = await voucherKey(g.data.vouchers.find((x) => x.id === vid).codice);
+  await richiesta(cloud, k, "u7"); const st = await s.run(); assert.equal(st.errore, null);
+  const m = cloud.docs.get("membri/u7"); assert.equal(m.punti, 0); assert.equal(m.buoni.length, 1); assert.equal(m.buoni[0].key, k); assert.equal(m.buoni[0].punti, 500); assert.equal(m.buoni[0].stato, "disponibile");
+  assert.ok(!cloud.docs.has(`rifiutate/${k}`) && !cloud.docs.has(`richieste/${k}`));
+});

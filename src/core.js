@@ -375,13 +375,15 @@ export class Gestionale {
     });
   }
   // ---- clienti iscritti online (fidelizzazione): l'iPad resta l'unica autorità sui punti ----
-  /** aggancia un iscritto (arrivato dalla pagina cliente) al cliente del buono. Non tocca i punti. */
+  /** aggancia un iscritto (arrivato dalla pagina cliente) al cliente del buono. Non tocca i punti.
+   *  Buono di un cliente occasionale: va nella scheda dell'iscritto; se è la sua prima iscrizione la scheda si crea da sola. */
   async linkMember({ uid, nome, email, consensoOfferte, voucherKey: key }) {
     this.#need("base"); uid = String(uid || ""); if (!uid) fail("Iscritto non valido.");
     const keys = new Map(); for (const v of this.data.vouchers) keys.set(await voucherKey(v.codice), v.id);
     return this.#tx((t) => {
       let vid = null; for (const v of t.all("vouchers")) if (keys.get(key) === v.id) vid = v.id;
-      const v = vid && t.get("vouchers", vid); if (!v || !v.customerId) fail("Buono non trovato.");
+      const v = vid && t.get("vouchers", vid); if (!v) fail("Buono non trovato.");
+      if (!v.customerId) return this.#linkOccasionale(t, v, { uid, nome, email, consensoOfferte });
       const c = t.get("customers", v.customerId); if (!c) fail("Cliente non trovato.");
       if (c.uid && c.uid !== uid) fail("Buono già collegato a un altro conto.");
       if (c.uid === uid) return c.id;
@@ -391,6 +393,17 @@ export class Gestionale {
       this.#log(t, { type: "iscritto_collegato", customerId: c.id, delta: 0, note: "Cliente iscritto online" });
       return c.id;
     });
+  }
+  #linkOccasionale(t, v, { uid: iscritto, nome, email, consensoOfferte }) {
+    let c = t.all("customers").find((x) => x.uid === iscritto); const nuovo = !c;
+    if (nuovo) c = { id: uid("c"), nome: String(nome || "").trim().slice(0, 80) || "Cliente iscritto", telefono: "", note: "", creato: this.now(), attivo: true, daIscrizione: true, uid: iscritto, email: String(email || "").trim(), consensoOfferte: !!consensoOfferte, iscritto: this.now() };
+    else c = { ...c, attivo: true };
+    t.put("customers", c); v.customerId = c.id; t.put("vouchers", v);
+    // il riquadro segue il buono solo se è ancora il SUO: dopo un annullamento i punti sono tornati in giostra e non si regalano
+    const r = v.riquadroId && t.get("riquadri", v.riquadroId); if (r && !r.customerId && r.voucherId === v.id) { r.customerId = c.id; t.put("riquadri", r); }
+    if (nuovo) this.#log(t, { type: "iscritto_collegato", customerId: c.id, delta: 0, note: "Cliente iscritto online" }); // senza nome: lo storico resta anche dopo la cancellazione del conto
+    this.#log(t, { type: "buono_collegato", customerId: c.id, voucherId: v.id, delta: 0, note: v.codice });
+    return c.id;
   }
   /** il cliente ha cambiato la scelta sulle offerte dal suo conto: aggiorna la scheda (non tocca i punti) */
   async setConsent(uid, on, notifiche = false) {
@@ -407,6 +420,7 @@ export class Gestionale {
       const c = t.get("customers", customerId); if (!c) fail("Cliente non trovato.");
       if (c.uid) { const f = t.get("settings", "dimenticati") || { id: "dimenticati", uids: [] }; if (!f.uids.includes(c.uid)) f.uids.push(c.uid); t.put("settings", f); }
       for (const k of ["uid", "email", "consensoOfferte", "consensoNotifiche", "iscritto"]) delete c[k];
+      if (c.daIscrizione) { c.nome = "Cliente cancellato"; delete c.daIscrizione; } // il nome l'aveva scritto lui iscrivendosi: va via con il conto
       t.put("customers", c); this.#log(t, { type: "iscritto_rimosso", customerId: c.id, delta: 0, note: "Dati online cancellati" });
     });
   }

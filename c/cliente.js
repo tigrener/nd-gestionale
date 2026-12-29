@@ -60,7 +60,7 @@ async function delDoc(path) { await call(`${FS()}/${path}`, { method: "DELETE", 
 const STATO = { disponibile: ["Valido", "v"], utilizzato: ["Già utilizzato", "u"], annullato: ["Annullato", "x"], scaduto: ["Scaduto", "x"] };
 const DISP = { disponibile: "Disponibile", ultimi: "Ultimi pezzi", esaurito: "Esaurito" };
 const tag = (st) => { const [t, c] = STATO[st] || [st, ""]; return h("span", { class: "tag " + c }, t); };
-function riparti() { setSess(null); for (const k of ["nd_c_pend", "nd_c_key"]) LS.removeItem(k); location.href = location.pathname + location.hash; }
+function riparti() { setSess(null); for (const k of ["nd_c_pend", "nd_c_key", "nd_c_key_ts"]) LS.removeItem(k); location.href = location.pathname + location.hash; }
 // errore normale: messaggio. Errore di permesso: spesso l'accesso salvato non vale più (conto cancellato): serve un modo per ripartire
 const errBox = (e) => (e?.code === "permesso" ? h("div", {}, h("div", { class: "err", role: "alert" }, msg(e)), h("button", { class: "sec", onclick: riparti }, "Esci e riprova")) : h("div", { class: "err", role: "alert" }, msg(e)));
 
@@ -147,7 +147,7 @@ async function rientro(oob, key) {
   } catch (e) { show(errBox(e), h("button", { onclick: () => location.reload() }, "Riprova")); }
 }
 async function collega(key, dati, silenzioso) {
-  LS.setItem("nd_c_key", key); // ricordo quale buono ho chiesto di collegare (per mostrare un eventuale rifiuto)
+  LS.setItem("nd_c_key", key); LS.setItem("nd_c_key_ts", String(Date.now())); // ricordo quale buono ho chiesto di collegare (per mostrare un eventuale rifiuto)
   const s = sess(); const prof = dati || (await getDoc(`profili/${s.uid}`));
   try { await createDoc("richieste", key, { uid: s.uid, nome: prof?.nome || "", email: prof?.email || s.email, consensoOfferte: !!prof?.consensoOfferte, ts: Date.now() }); }
   catch (e) { if (e.code !== "esiste") { if (silenzioso) throw e; return show(errBox(e)); } }
@@ -165,13 +165,24 @@ async function vConto() {
     k.push(rif ? h("div", { class: "err", role: "alert" }, /già collegato/.test(rif.motivo || "") ? "Questo buono è già collegato a un altro conto. Chiedi aiuto in giostra." : "Non siamo riusciti a collegare questo buono al tuo conto. Chiedi aiuto in giostra.")
       : h("div", { class: "card" }, h("h1", {}, "Quasi fatto!"), h("p", {}, "Il tuo conto è creato. I punti compariranno qui appena il gestore della giostra li aggiorna (di solito entro pochi minuti, se ha Internet)."), h("button", { onclick: () => vConto() }, "Aggiorna")));
   } else {
-    k.push(h("div", { class: "card" }, h("p", { class: "mut" }, `Ciao ${m.nome}`), h("div", { class: "punti" }, `${fmt(m.punti)} punti`), h("p", { class: "mut" }, `Ultimo aggiornamento dei punti: ${ora(m.aggiornato)}`)));
+    // buono appena collegato ma non ancora elaborato dall'iPad: il cliente deve sapere che sta arrivando (o perché no)
+    const ultimo = LS.getItem("nd_c_key"), dimentica = () => { LS.removeItem("nd_c_key"); LS.removeItem("nd_c_key_ts"); };
+    if (ultimo && m.buoni?.some((b) => b.key === ultimo)) dimentica();
+    else if (ultimo) {
+      try { rif = await getDoc(`rifiutate/${ultimo}`); } catch { /* non importante */ }
+      if (rif) { dimentica(); k.push(h("div", { class: "err", role: "alert" }, /già collegato/.test(rif.motivo || "") ? "Questo buono è già collegato a un altro conto. Chiedi aiuto in giostra." : "Non siamo riusciti a collegare questo buono al tuo conto. Chiedi aiuto in giostra.")); }
+      else if (Date.now() - Number(LS.getItem("nd_c_key_ts")) < 86400000) k.push(h("div", { class: "card" }, h("h2", {}, "Buono in arrivo"), h("p", {}, "Lo stiamo aggiungendo al tuo conto: di solito bastano pochi minuti."), h("button", { onclick: () => vConto() }, "Aggiorna")));
+    }
+    // in grande quello che il cliente ha davvero: punti ancora aperti + buoni validi (un buono appena emesso azzera i punti aperti)
+    const validi = (m.buoni || []).filter((b) => b.stato === "disponibile"), neiBuoni = validi.reduce((n, b) => n + b.punti, 0);
+    const spiega = !validi.length ? "" : `${m.punti ? `${fmt(neiBuoni)} sono` : "Sono"} ${validi.length === 1 ? "nel tuo buono valido" : `nei tuoi ${validi.length} buoni validi`}: portal${validi.length === 1 ? "o" : "i"} in giostra per usarl${validi.length === 1 ? "o" : "i"}.`;
+    k.push(h("div", { class: "card" }, h("p", { class: "mut" }, `Ciao ${m.nome}`), h("div", { class: "punti" }, `${fmt(m.punti + neiBuoni)} punti`), spiega ? h("p", {}, spiega) : "", h("p", { class: "mut" }, `Ultimo aggiornamento dei punti: ${ora(m.aggiornato)}`)));
     k.push(h("div", { class: "card" }, h("h2", {}, "I tuoi buoni"), ...(m.buoni?.length ? m.buoni.map((b) => h("div", { class: "riga" }, h("span", {}, `${fmt(b.punti)} punti · ${ora(b.emesso)}`), tag(b.stato))) : [h("p", { class: "mut" }, "Non hai ancora buoni.")])));
   }
   if (m && prof) { const due = [await cardNotifiche(prof, imp), await cardOfferte(s.uid, prof)].filter(Boolean); k.push(...(prof.consensoNotifiche ? due.reverse() : due)); } // prima l'invito alle notifiche; poi, quando sono attive, prima i coupon
   const prem = cat.sort((a, b) => a.punti - b.punti || a.nome.localeCompare(b.nome));
   k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"), ...(prem.length ? prem.map((p) => h("div", { class: "riga" }, h("span", {}, p.nome, h("br"), h("span", { class: "mut" }, `${fmt(p.punti)} punti`)), h("span", { class: "tag " + (p.disp === "esaurito" ? "x" : p.disp === "ultimi" ? "u" : "v") }, DISP[p.disp] || ""))) : [h("p", { class: "mut" }, "Il catalogo arriverà presto.")]), h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
-  k.push(h("button", { class: "sec", onclick: () => { setSess(null); LS.removeItem("nd_c_pend"); vEntra(); } }, "Esci"));
+  k.push(h("button", { class: "sec", onclick: () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts"]) LS.removeItem(x); vEntra(); } }, "Esci"));
   k.push(h("button", { class: "bad", onclick: () => cancella() }, "Cancella il mio conto"));
   show(...k);
 }
@@ -231,7 +242,7 @@ async function cardNotifiche(prof, imp) {
   if (!("Notification" in window && "serviceWorker" in navigator && "PushManager" in window)) {
     if (!IPHONE() || APERTA()) return null;
     const s = sess(); biscotto(encodeURIComponent(JSON.stringify({ uid: s.uid, email: s.email, r: s.refreshToken })), 600); // 10 minuti: l'icona sulla Home si apre già con il conto
-    return card(...invito, h("p", {}, "Su iPhone servono tre passi:"), h("ol", {}, h("li", {}, "Tocca il pulsante Condividi di Safari (il quadrato con la freccia)."), h("li", {}, "Scegli «Aggiungi alla schermata Home»."), h("li", {}, "Apri la nuova icona e tocca «Attiva le notifiche».")));
+    return card(...invito, h("p", {}, "Su iPhone servono tre passi:"), h("ol", {}, h("li", {}, /CriOS/.test(navigator.userAgent) ? "Tocca il pulsante Condividi di Chrome (il quadrato con la freccia), in alto accanto all'indirizzo." : "Tocca il pulsante Condividi (il quadrato con la freccia). Se non lo vedi, tocca prima i tre puntini."), h("li", {}, "Scegli «Aggiungi alla schermata Home»."), h("li", {}, "Apri la nuova icona e tocca «Attiva le notifiche».")));
   }
   if (Notification.permission === "denied") return card(h("p", { class: "mut" }, "Le notifiche sono bloccate su questo telefono. Per riceverle, permettile nelle impostazioni del telefono."));
   const sub = Notification.permission === "granted" && prof.consensoNotifiche ? await iscrizione().catch(() => null) : null;
@@ -246,7 +257,7 @@ async function eliminaAccesso() { await call(`https://identitytoolkit.googleapis
 function cancella() {
   show(h("div", { class: "card" }, h("h1", {}, "Cancellare il conto?"), h("p", {}, "Cancelliamo il tuo nome, la tua email e i tuoi consensi. Il tuo storico nella giostra resta senza i tuoi dati personali."),
     h("button", { class: "bad", onclick: async () => { const s = sess(); try { await togliTelefono().catch(() => {}); await createDoc("cancellazioni", s.uid, { uid: s.uid, ts: Date.now() }); await delDoc(`profili/${s.uid}`); } catch (e) { if (e.code !== "esiste") return show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
-      try { await eliminaAccesso(); } catch { /* i dati sono già cancellati: l'accesso resta da togliere a mano dalla console (vedi docs/PRIVACY-PER-CONSULENTE.md) */ } setSess(null); LS.removeItem("nd_c_pend"); LS.removeItem("nd_c_email"); show(h("div", { class: "ok" }, "Fatto: abbiamo preso in carico la cancellazione del tuo conto.")); } }, "Sì, cancella"),
+      try { await eliminaAccesso(); } catch { /* i dati sono già cancellati: l'accesso resta da togliere a mano dalla console (vedi docs/PRIVACY-PER-CONSULENTE.md) */ } setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_email"]) LS.removeItem(x); show(h("div", { class: "ok" }, "Fatto: abbiamo preso in carico la cancellazione del tuo conto.")); } }, "Sì, cancella"),
     h("button", { class: "sec", onclick: () => vConto() }, "No, torna indietro")));
 }
 
