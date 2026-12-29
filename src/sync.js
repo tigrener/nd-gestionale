@@ -5,15 +5,18 @@ import { buildMirror } from "./mirror.js";
 import { CloudError } from "./cloud.js";
 
 const COLLEZIONI = ["buoni", "membri", "catalogo"];
+const ATTESA_BUONO = 10 * 60_000; // buono che qui non c'è: può averlo un altro dispositivo, quindi non rifiuto subito
 
 export class SyncEngine {
   constructor({ g, cloud, now = Date.now }) {
     Object.assign(this, { g, cloud, now });
     this.status = { ultimoOk: null, errore: null, inCorso: false, richiesteNuove: 0 };
-    this.hash = new Map(); this.reconciled = false; this.running = null; this.ultimiProfili = 0;
+    this.hash = new Map(); this.reconciled = false; this.running = null; this.ultimiProfili = 0; this.attese = new Map();
   }
   /** la prossima volta rilegge subito anche i profili (pulsante "Sincronizza ora") */
   forza() { this.ultimiProfili = 0; }
+  /** controllo leggerissimo (una lettura): c'è un'iscrizione che non ho ancora visto? */
+  async novita() { return (await this.cloud.list("richieste")).some((r) => !this.attese.has(r.id)); }
   run() {
     this.running ||= this.#run().finally(() => { this.running = null; });
     return this.running;
@@ -34,10 +37,12 @@ export class SyncEngine {
     for (const r of lista) {
       try { await this.g.linkMember({ uid: r.uid, nome: r.nome, email: r.email, consensoOfferte: !!r.consensoOfferte, voucherKey: r.id }); }
       catch (e) {
+        if (!this.attese.has(r.id)) this.attese.set(r.id, this.now());
         if (!(e instanceof AppError)) { this.status.richiesteNuove++; continue; } // errore tecnico: riprovo dopo
+        if (e.message === "Buono non trovato." && this.now() - this.attese.get(r.id) < ATTESA_BUONO) continue;
         await this.cloud.set(`rifiutate/${r.id}`, { uid: String(r.uid || ""), motivo: e.message, ts: this.now() }); // già collegato / non trovato
       }
-      await this.cloud.delete(`richieste/${r.id}`);
+      await this.cloud.delete(`richieste/${r.id}`); this.attese.delete(r.id);
     }
   }
   /** raccolte nuove: se le regole online non sono ancora aggiornate il resto della sincronizzazione deve andare avanti */

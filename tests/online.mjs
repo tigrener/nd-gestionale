@@ -42,6 +42,15 @@ await p.click("form[data-form=online] .pri"); await p.waitForSelector("text=cont
 loginOk = true; const K = key(cod); docs.set(`richieste/${K}`, { fields: { uid: { stringValue: "u1" }, nome: { stringValue: "Marco R." }, email: { stringValue: "m@example.it" }, consensoOfferte: { booleanValue: true }, ts: { integerValue: "1" } } });
 await p.fill("[name=password]", "giusta"); await p.click("form[data-form=online] .pri"); await p.waitForSelector("text=Aggiornato alle", { timeout: 10000 }); ok("collegamento riuscito e sincronizzazione: 'Aggiornato alle'");
 assert.ok(docs.has("membri/u1") && docs.get("membri/u1").fields.punti.integerValue === "0" || docs.has("membri/u1")); assert.ok(!docs.has(`richieste/${K}`)); assert.ok([...docs.keys()].some((k) => k.startsWith("catalogo/"))); ok("iscritto agganciato, richiesta consumata, catalogo online");
+{ // iscrizione mentre l'iPad è aperto: collegata in pochi secondi, senza toccare niente
+  const cod2 = await p.evaluate(async () => { const g = window.__g, r = await g.addRiquadro({ customerId: null, punti: 700 }), v = await g.issueVoucher(r); return g.data.vouchers.find((x) => x.id === v).codice; }), K2 = key(cod2), t0 = Date.now();
+  while (!docs.has(`buoni/${K2}`) && Date.now() - t0 < 8000) await p.waitForTimeout(100);
+  assert.ok(docs.has(`buoni/${K2}`)); const su = Date.now() - t0; assert.ok(su < 5000, `buono online dopo ${su} ms`);
+  docs.set(`richieste/${K2}`, { fields: { uid: { stringValue: "u2" }, nome: { stringValue: "Sara" }, email: { stringValue: "s@example.it" }, consensoOfferte: { booleanValue: false }, ts: { integerValue: "1" } } }); const t1 = Date.now();
+  while (!docs.has("membri/u2") && Date.now() - t1 < 12000) await p.waitForTimeout(100);
+  assert.ok(docs.has("membri/u2")); const giu = Date.now() - t1; assert.ok(giu < 8000, `collegato dopo ${giu} ms`); ok(`buono occasionale online in ${(su / 1000).toFixed(1)} s e iscrizione collegata in ${(giu / 1000).toFixed(1)} s, da solo`);
+  docs.delete("membri/u2"); await p.evaluate(() => window.__g.forgetMember(window.__g.data.customers.find((c) => c.uid === "u2").id)); await p.waitForTimeout(4000);
+}
 const dump = JSON.stringify([...docs]); assert.doesNotMatch(dump, /fish|omaggio|euro|€|"spesa|telefono|email/i); ok("nulla di interno (fish/omaggi/euro) è stato inviato online");
 // (d) la password non è nei backup
 const bk = await p.evaluate(() => window.__g.exportBackup()); assert.doesNotMatch(bk, /giusta|sbagliata|nd_fid/); ok("la password del servizio NON è nel backup");

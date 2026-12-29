@@ -132,3 +132,14 @@ test("buono di un cliente occasionale: l'iscrizione riesce e il conto online mos
   const m = cloud.docs.get("membri/u7"); assert.equal(m.punti, 0); assert.equal(m.buoni.length, 1); assert.equal(m.buoni[0].key, k); assert.equal(m.buoni[0].punti, 500); assert.equal(m.buoni[0].stato, "disponibile");
   assert.ok(!cloud.docs.has(`rifiutate/${k}`) && !cloud.docs.has(`richieste/${k}`));
 });
+
+test("buono che questo dispositivo non ha: la richiesta resta per chi ce l'ha, il rifiuto arriva solo dopo 10 minuti", async () => {
+  const { g, cloud, key } = await setup(); let ora = 1_700_000_000_000;
+  const altro = new Gestionale(new MemDb(), () => ora); await altro.init(); await altro.createFirstAdmin("Vecchio", "1234"); await altro.login(altro.data.users[0].id, "1234");
+  const s2 = new SyncEngine({ g: altro, cloud, now: () => ora }), s = new SyncEngine({ g, cloud, now: () => ora }); await s2.run();
+  await richiesta(cloud, key); assert.equal(await s2.novita(), true); await s2.run();
+  assert.ok(cloud.docs.has(`richieste/${key}`)); assert.ok(!cloud.docs.has(`rifiutate/${key}`)); assert.equal(await s2.novita(), false);
+  await s.run(); assert.ok(!cloud.docs.has(`richieste/${key}`)); assert.equal(cloud.docs.get("membri/u1").punti, 4000);
+  await richiesta(cloud, "inesistente", "u9"); await s.run(); assert.ok(!cloud.docs.has("rifiutate/inesistente")); ora += 10 * 60_000; await s.run();
+  assert.equal(cloud.docs.get("rifiutate/inesistente")?.uid, "u9"); assert.ok(!cloud.docs.has("richieste/inesistente"));
+});

@@ -6,8 +6,8 @@ import PUBBLICO from "./pubblico.js";
 
 const KEYS = ["projectId", "apiKey", "email", "password"];
 export class Online {
-  constructor(g, { storage = localStorage, makeCloud = (c) => new CloudClient(c), intervalMs = 120000, debounceMs = 15000 } = {}) {
-    Object.assign(this, { g, storage, makeCloud, intervalMs, debounceMs }); this.engine = null; this.timer = null; this.deb = null; this.onUpdate = null;
+  constructor(g, { storage = localStorage, makeCloud = (c) => new CloudClient(c), intervalMs = 120000, debounceMs = 1500, rapidoMs = 4000 } = {}) {
+    Object.assign(this, { g, storage, makeCloud, intervalMs, debounceMs, rapidoMs }); this.engine = null; this.timer = null; this.timerRapido = null; this.guardando = false; this.pausa = 0; this.deb = null; this.onUpdate = null;
   }
   get cfg() { return Object.fromEntries(KEYS.map((k) => [k, this.storage.getItem("nd_fid_" + k) || PUBBLICO[k] || ""])); } // projectId e apiKey sono già precompilati (pubblici)
   get configured() { return KEYS.every((k) => this.cfg[k]); }
@@ -30,9 +30,18 @@ export class Online {
     this.onUpdate = onUpdate; clearInterval(this.timer);
     const giro = () => { if (this.configured && navigator.onLine !== false) this.sync().catch(() => {}); };
     this.timer = setInterval(giro, this.intervalMs); window.addEventListener("online", giro); setTimeout(giro, 3000);
+    clearInterval(this.timerRapido); this.timerRapido = setInterval(() => { if (document.visibilityState !== "hidden" && navigator.onLine !== false) this.occhiata(); }, this.rapidoMs);
+  }
+  /** ogni pochi secondi: una sola lettura per vedere se un cliente si è appena iscritto; solo allora parte la sincronizzazione vera (circa 900 letture l'ora su 50.000 gratuite al giorno) */
+  async occhiata() {
+    const e = this.engine; if (!this.configured || !this.g.user || !e || e.running || e.status.errore || this.guardando || Date.now() < this.pausa) return;
+    this.guardando = true;
+    try { if (await e.novita()) await this.sync(); } catch { this.pausa = Date.now() + 60000; } finally { this.guardando = false; }
   }
   /** dopo una modifica: sincronizza con una piccola pausa (non a ogni tocco) */
-  touch() { if (!this.configured) return; clearTimeout(this.deb); this.deb = setTimeout(() => { this.sync().catch(() => {}); }, this.debounceMs); }
+  touch() { if (!this.configured) return; clearTimeout(this.deb); this.deb = setTimeout(async () => {
+    try { await this.engine?.running; await this.sync(); } catch { /* riprova al giro successivo */ } // se un giro è già partito ne serve un altro: il primo può non aver visto la modifica
+  }, this.debounceMs); }
   /** frase per la schermata (mai errori rossi se non è configurato) */
   line() {
     if (!this.configured) return "Non collegato: il gestionale funziona lo stesso.";

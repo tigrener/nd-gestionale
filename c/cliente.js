@@ -10,7 +10,8 @@ const LS = localStorage, app = document.getElementById("app");
 
 // ---------- utilità ----------
 const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const x of kids.flat()) e.append(x instanceof Node ? x : document.createTextNode(String(x))); return e; };
-const show = (...nodes) => { app.replaceChildren(...nodes); window.scrollTo(0, 0); };
+let schermata = 0; // cambia a ogni schermata: ferma i controlli automatici di quella prima
+const show = (...nodes) => { schermata++; app.replaceChildren(...nodes); window.scrollTo(0, 0); };
 const fmt = (n) => String(Math.trunc(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const ora = (ts) => new Date(ts).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
 const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -148,30 +149,52 @@ async function rientro(oob, key) {
 }
 async function collega(key, dati, silenzioso) {
   LS.setItem("nd_c_key", key); LS.setItem("nd_c_key_ts", String(Date.now())); // ricordo quale buono ho chiesto di collegare (per mostrare un eventuale rifiuto)
+  try { const r = await getDoc(`rifiutate/${key}`); if (r) LS.setItem("nd_c_rif", `${key}:${r.ts}`); } catch { /* nessun rifiuto precedente */ } // un vecchio rifiuto non deve comparire per la richiesta nuova
   const s = sess(); const prof = dati || (await getDoc(`profili/${s.uid}`));
   try { await createDoc("richieste", key, { uid: s.uid, nome: prof?.nome || "", email: prof?.email || s.email, consensoOfferte: !!prof?.consensoOfferte, ts: Date.now() }); }
   catch (e) { if (e.code !== "esiste") { if (silenzioso) throw e; return show(errBox(e)); } }
   if (!silenzioso) vConto();
 }
 
+/** rifiuto della richiesta in corso (non quelli di un tentativo precedente) */
+async function rifiuto(key) { try { const r = await getDoc(`rifiutate/${key}`); return r && `${key}:${r.ts}` !== LS.getItem("nd_c_rif") ? r : null; } catch { return null; } }
+const cardRifiuto = (rif, key) => /già collegato/.test(rif.motivo || "") ? h("div", { class: "err", role: "alert" }, "Questo buono è già collegato a un altro conto. Chiedi aiuto in giostra.")
+  : h("div", {}, h("div", { class: "err", role: "alert" }, "Non siamo riusciti a collegare questo buono al tuo conto. Tocca Riprova; se non basta, chiedi aiuto in giostra."), h("button", { onclick: () => collega(key) }, "Riprova"));
+/** finché il buono non è collegato guarda da sola ogni pochi secondi (al massimo 5 minuti) e poi ridisegna il conto */
+function aspetta(key) {
+  const mia = schermata, fine = Date.now() + 300000;
+  const giro = async () => {
+    if (mia !== schermata || Date.now() > fine || !sess()) return;
+    if (document.visibilityState !== "hidden") try {
+      const [m, rif] = await Promise.all([getDoc(`membri/${sess().uid}`), rifiuto(key)]);
+      if (mia !== schermata) return;
+      if (rif || m?.buoni?.some((b) => b.key === key)) return vConto();
+    } catch { /* riprovo al prossimo giro */ }
+    setTimeout(giro, 2500);
+  };
+  setTimeout(giro, 1500);
+}
+
 async function vConto() {
   const s = sess(); if (!s) return vEntra();
   show(h("p", {}, "Carico il tuo conto…"));
-  let m, cat, rif, prof, imp;
+  let m, cat, rif, prof, imp, inArrivo = null;
   try { [m, cat, prof, imp] = await Promise.all([getDoc(`membri/${s.uid}`), listDocs("catalogo"), getDoc(`profili/${s.uid}`), getDoc("impostazioni/avvisi", false).catch(() => null)]); } catch (e) { return show(errBox(e), h("button", { onclick: () => vConto() }, "Riprova")); }
   const k = [];
   if (!m) {
-    const ultimo = LS.getItem("nd_c_key"); if (ultimo) try { rif = await getDoc(`rifiutate/${ultimo}`); } catch { /* non importante */ }
-    k.push(rif ? h("div", { class: "err", role: "alert" }, /già collegato/.test(rif.motivo || "") ? "Questo buono è già collegato a un altro conto. Chiedi aiuto in giostra." : "Non siamo riusciti a collegare questo buono al tuo conto. Chiedi aiuto in giostra.")
-      : h("div", { class: "card" }, h("h1", {}, "Quasi fatto!"), h("p", {}, "Il tuo conto è creato. I punti compariranno qui appena il gestore della giostra li aggiorna (di solito entro pochi minuti, se ha Internet)."), h("button", { onclick: () => vConto() }, "Aggiorna")));
+    const ultimo = LS.getItem("nd_c_key"); if (ultimo) rif = await rifiuto(ultimo);
+    const b = ultimo && !rif ? await getDoc(`buoni/${ultimo}`, false).catch(() => null) : null; if (ultimo && !rif) inArrivo = ultimo;
+    k.push(rif ? cardRifiuto(rif, ultimo)
+      : b?.stato === "disponibile" ? h("div", { class: "card" }, h("h1", {}, "Iscrizione riuscita!"), h("div", { class: "punti" }, `${fmt(b.punti)} punti`), h("p", {}, "Sono nel tuo buono. Lo stiamo collegando al conto: questa pagina si aggiorna da sola. Intanto tieni il tagliandino."), h("button", { onclick: () => vConto() }, "Aggiorna"))
+      : h("div", { class: "card" }, h("h1", {}, "Quasi fatto!"), h("p", {}, "Il tuo conto è creato. I punti compariranno qui appena la giostra li aggiorna."), h("button", { onclick: () => vConto() }, "Aggiorna")));
   } else {
     // buono appena collegato ma non ancora elaborato dall'iPad: il cliente deve sapere che sta arrivando (o perché no)
     const ultimo = LS.getItem("nd_c_key"), dimentica = () => { LS.removeItem("nd_c_key"); LS.removeItem("nd_c_key_ts"); };
     if (ultimo && m.buoni?.some((b) => b.key === ultimo)) dimentica();
     else if (ultimo) {
-      try { rif = await getDoc(`rifiutate/${ultimo}`); } catch { /* non importante */ }
-      if (rif) { dimentica(); k.push(h("div", { class: "err", role: "alert" }, /già collegato/.test(rif.motivo || "") ? "Questo buono è già collegato a un altro conto. Chiedi aiuto in giostra." : "Non siamo riusciti a collegare questo buono al tuo conto. Chiedi aiuto in giostra.")); }
-      else if (Date.now() - Number(LS.getItem("nd_c_key_ts")) < 86400000) k.push(h("div", { class: "card" }, h("h2", {}, "Buono in arrivo"), h("p", {}, "Lo stiamo aggiungendo al tuo conto: di solito bastano pochi minuti."), h("button", { onclick: () => vConto() }, "Aggiorna")));
+      rif = await rifiuto(ultimo);
+      if (rif) { dimentica(); k.push(cardRifiuto(rif, ultimo)); }
+      else if (Date.now() - Number(LS.getItem("nd_c_key_ts")) < 86400000) inArrivo = ultimo, k.push(h("div", { class: "card" }, h("h2", {}, "Buono in arrivo"), h("p", {}, "Lo stiamo aggiungendo al tuo conto: questa pagina si aggiorna da sola."), h("button", { onclick: () => vConto() }, "Aggiorna")));
     }
     // in grande quello che il cliente ha davvero: punti ancora aperti + buoni validi (un buono appena emesso azzera i punti aperti)
     const validi = (m.buoni || []).filter((b) => b.stato === "disponibile"), neiBuoni = validi.reduce((n, b) => n + b.punti, 0);
@@ -182,9 +205,9 @@ async function vConto() {
   if (m && prof) { const due = [await cardNotifiche(prof, imp), await cardOfferte(s.uid, prof)].filter(Boolean); k.push(...(prof.consensoNotifiche ? due.reverse() : due)); } // prima l'invito alle notifiche; poi, quando sono attive, prima i coupon
   const prem = cat.sort((a, b) => a.punti - b.punti || a.nome.localeCompare(b.nome));
   k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"), ...(prem.length ? prem.map((p) => h("div", { class: "riga" }, h("span", {}, p.nome, h("br"), h("span", { class: "mut" }, `${fmt(p.punti)} punti`)), h("span", { class: "tag " + (p.disp === "esaurito" ? "x" : p.disp === "ultimi" ? "u" : "v") }, DISP[p.disp] || ""))) : [h("p", { class: "mut" }, "Il catalogo arriverà presto.")]), h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
-  k.push(h("button", { class: "sec", onclick: () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts"]) LS.removeItem(x); vEntra(); } }, "Esci"));
+  k.push(h("button", { class: "sec", onclick: () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_rif"]) LS.removeItem(x); vEntra(); } }, "Esci"));
   k.push(h("button", { class: "bad", onclick: () => cancella() }, "Cancella il mio conto"));
-  show(...k);
+  show(...k); if (inArrivo) aspetta(inArrivo);
 }
 // ---------- coupon (solo per chi ha dato il consenso alle offerte) ----------
 function qrCoupon(id, uid) {
