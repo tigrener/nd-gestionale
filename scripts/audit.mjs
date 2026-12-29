@@ -207,7 +207,7 @@ function fnBody(src, name) {
     const dir = Object.fromEntries(m[1].split(";").map((x) => x.trim().split(/\s+/)).filter((x) => x[0]).map(([k, ...v]) => [k, v]));
     if ((dir["script-src"] || []).some((x) => /unsafe-inline|unsafe-eval|\*/.test(x))) bad.push(`${f}: script-src troppo largo`);
     if (!dir["object-src"]?.includes("'none'") || !dir["base-uri"]?.includes("'self'")) bad.push(`${f}: object-src/base-uri non restrittivi`);
-    for (const h of dir["connect-src"] || []) if (!ammessi.includes(h)) bad.push(`${f}: connect-src verso un indirizzo non previsto (${h})`);
+    for (const h of dir["connect-src"] || []) if (!ammessi.includes(h) && !(f === "index.html" && h === "http://127.0.0.1:9110")) /* solo il gestionale: stampa diretta sul Samsung */ bad.push(`${f}: connect-src verso un indirizzo non previsto (${h})`);
     if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(t.replace(/<!--[\s\S]*?-->/g, ""))) bad.push(`${f}: script scritto dentro la pagina (vietato dalla CSP)`);
     if (/\son(click|load|error|submit)=/i.test(t)) bad.push(`${f}: gestore di eventi scritto dentro la pagina`);
   }

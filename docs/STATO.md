@@ -102,3 +102,7 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Regole di sicurezza provate con l'emulatore ufficiale: **76 controlli, 0 falliti** (Java 21; su Windows lanciare `node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only firestore --project demo-nd "node prova-regole.mjs"` dentro `firebase/`).
 - Regole PUBBLICATE su Firebase il 28/12/2026 e controllate dall'esterno. Per tornare indietro: cronologia di Firebase, versione del 21/12/2026 18:15.
 - **NON provato**: script Google vero, email vera, notifica su Android e iPhone veri, passaggio del conto all'icona sulla Home di un iPhone vero.
+
+## Buoni collegati subito e stampa dal Samsung (29/12/2026)
+- v30-v33 IN PRODUZIONE: nome giusto nelle email, collegamento dei buoni in pochi secondi (provato con telefoni veri). Backup su Google Drive attivo dall'iPad vero; **ripristino vero non provato**.
+- v34 **non pubblicata**: stampa a un tocco dal Samsung (`src/ponte.js`, `stampa-samsung/ponte.py`, guida `docs/STAMPA-SAMSUNG.md`), spenta finché non si attiva. Etichetta di prova uscita dalla Brother vera; il giro completo gestionale → Termux → stampante è provato solo con una stampante finta. **NON provati**: permesso di Chrome su Android, Termux in sottofondo, fotocamera del Samsung.

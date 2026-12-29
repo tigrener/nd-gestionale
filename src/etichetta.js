@@ -64,6 +64,14 @@ function biancoNero(c, W, H, logo) {
   c.putImageData(im, 0, 0);
 }
 
+/** stesso disegno girato di lato, come lo vuole la testina: righe da 696 punti (87 byte, 1 = nero). Si tolgono i bordi bianchi che la Brother non stampa */
+export function righeBrother(cv) {
+  const L = cv.width, A = cv.height, d = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, L, A).data;
+  const PUNTI = 696, lato = (A - PUNTI) >> 1, testa = 30, alto = L - 2 * testa, o = new Uint8Array(PUNTI / 8 * alto);
+  for (let y = 0; y < alto; y++) for (let x = 0; x < PUNTI; x++) if (d[((A - 1 - x - lato) * L + y + testa) * 4] < 128) o[y * PUNTI / 8 + (x >> 3)] |= 128 >> (x & 7);
+  return o;
+}
+
 /** PDF di una pagina 62×100 mm con il buono girato di lato, a 1 bit (nessuna libreria, nessuna perdita) */
 export function pdf(cv) {
   const L = cv.width, A = cv.height, d = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, L, A).data;

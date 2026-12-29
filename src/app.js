@@ -6,7 +6,8 @@ import { AutoBackup, IdbSnapStore } from "./backup.js";
 import qrcode from "./vendor/qrcode.mjs";
 import { voucherUrl as vUrl, parseVoucherCode, parseCoupon } from "./link.js";
 import { inLettere } from "./lettere.js";
-import { disegna, pdf } from "./etichetta.js";
+import { disegna, pdf, righeBrother } from "./etichetta.js";
+import * as ponte from "./ponte.js";
 import { Online } from "./online.js";
 import { ic } from "./icone.js";
 
@@ -201,13 +202,24 @@ async function etichetta(v) {
 /** anteprima sullo schermo e PDF già pronto: sull'iPad la condivisione deve partire subito dopo il tocco */
 async function preparaEtichetta() {
   const v = g.data.vouchers.find((x) => x.id === S.p.id), im = document.querySelector("img.et"); if (!v || !im) return;
-  try { const cv = await etichetta(v); im.src = cv.toDataURL("image/png"); S.foglio = { id: v.id, file: new File([pdf(cv)], "buono-" + v.codice + ".pdf", { type: "application/pdf" }) }; }
+  try { const cv = await etichetta(v); im.src = cv.toDataURL("image/png"); S.foglio = { id: v.id, righe: ponte.attiva() ? righeBrother(cv) : null, file: new File([pdf(cv)], "buono-" + v.codice + ".pdf", { type: "application/pdf" }) }; }
   catch (e) { S.foglio = null; console.error(e); }
+}
+/** sul Samsung: manda il buono alla stampante senza altri tocchi. false = non è partito niente, si stampa nel modo normale */
+async function stampaDiretta(id) {
+  if (!ponte.attiva() || S.foglio?.id !== id || !S.foglio.righe) return false;
+  if (S.inStampa) return true; // doppio tocco: un solo buono
+  S.inStampa = true;
+  try {
+    toast("Mando il buono alla stampante…"); const e = await ponte.manda(S.foglio.righe);
+    if (e === "no") { toast("Stampa diretta non riuscita: controlla Termux e la stampante", true); return false; }
+    toast(e === "mandato" ? "Buono mandato alla stampante" : "Guarda la stampante: se il buono non è uscito tocca «Stampa buono»", e !== "mandato"); return true;
+  } finally { S.inStampa = false; }
 }
 /** "Emetti e stampa": apre da sola la finestra di stampa. Se l'iPad non lo permette il buono è già sullo schermo: basta toccare "Stampa buono" */
 async function stampaSubito(id) {
   await S.pronto; const f = S.foglio?.id === id ? S.foglio.file : null, qui = S.view === "buono" && S.p.id === id;
-  if (!qui) return;
+  if (!qui || (await stampaDiretta(id)) || S.view !== "buono" || S.p.id !== id) return;
   try { if (!f || !navigator.canShare?.({ files: [f] })) throw new Error("condivisione non disponibile"); await navigator.share({ files: [f] }); }
   catch (e) { if (e.name !== "AbortError") toast("Buono pronto: tocca «Stampa buono»"); }
 }
@@ -218,7 +230,7 @@ function vBuono() {
   return `${top("Buono premio", "clienti")}<div class="card" style="text-align:center"><div class="eur">${esc(g.settings.nomeAttivita)}</div><div class="pts" style="font-size:56px">${fmt(v.punti)} punti</div>
   <div class="qrbox">${qrSvg(voucherUrl(v.codice))}</div><p class="code">${esc(v.codice)}</p><p>${statusTag(v)}</p><p class="mut">Emesso: ${dt(v.emesso)}${v.scade ? " · Scade: " + dt(v.scade) : ""}${v.usato ? `<br>Utilizzato: ${dt(v.usato)} (${esc(v.usatoDa)})` : ""}${v.motivo ? `<br>${esc(v.motivo)}` : ""}</p>
   <div class="row" style="justify-content:center"><button class="btn pri" data-act="print">${ic("print")} Stampa buono</button>${v.stato === "disponibile" ? `<button class="btn ok" data-act="redeem" data-code="${esc(v.codice)}">${ic("check")} Convalida ora</button>` : ""}${canCancel ? `<button class="btn bad" data-act="cancelv" data-id="${v.id}">Annulla buono</button>` : ""}</div>
-  <p class="mut" style="font-size:14px">Si apre un elenco: tocca <b>Stampa</b>, controlla che la stampante sia la Brother e tocca di nuovo <b>Stampa</b>. Non serve cambiare altro.</p>
+  <p class="mut" style="font-size:14px">${ponte.attiva() ? "Il buono esce subito dalla stampante. Se non esce, controlla che Termux sia aperto e la stampante accesa." : "Si apre un elenco: tocca <b>Stampa</b>, controlla che la stampante sia la Brother e tocca di nuovo <b>Stampa</b>. Non serve cambiare altro."}</p>
   <p><button class="btn sm ghost" data-act="printnormale">Stampa su foglio normale</button></p></div>
   <img class="et" alt="Anteprima del buono stampato: ${fmt(v.punti)} punti, codice ${esc(v.codice)}">
   <div class="tk"><div class="ticket"><div class="tf">
@@ -315,6 +327,8 @@ function vImpostazioni() {
    ${ab.status().cloudError ? `<div class="err">Ultimo errore: ${esc(ab.status().cloudError)}</div>` : ""}
    <form data-form="cloud"><label>Indirizzo del servizio (finisce con /exec)</label><input name="url" value="${esc(localStorage.getItem("nd_cloud_url") || "")}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"><label>Codice segreto (lo stesso messo nello script)</label><input name="token" type="password" value="${esc(localStorage.getItem("nd_cloud_token") || "")}" autocomplete="off">
    <div class="row" style="margin-top:12px"><button class="btn pri">Salva e prova il collegamento</button><button type="button" class="btn ghost" data-act="gentoken">${ic("refresh")} Genera un codice</button></div></form></div>
+  <div class="card"><h2>${ic("print")} Stampa senza altri tocchi (solo Samsung)</h2><p class="mut">Il buono esce appena lo emetti. Serve <b>Termux</b> aperto su questo Samsung e lo stesso Wi-Fi della stampante. Sull'iPad lasciala spenta. Istruzioni: <b>docs/STAMPA-SAMSUNG.md</b>.</p>
+   <p>Adesso è <b>${ponte.attiva() ? "accesa" : "spenta"}</b> su questo dispositivo.</p><div class="row"><button class="btn pri" data-act="ponteprova">${ic("check")} ${ponte.attiva() ? "Prova il collegamento" : "Prova e accendi"}</button>${ponte.attiva() ? `<button class="btn ghost" data-act="pontespegni">Spegni</button>` : ""}</div></div>
   <div class="card" style="border:2px solid var(--bad)"><h2 style="color:var(--bad)">${ic("trash")} Azzera i dati di prova</h2><p class="mut">Cancella <b>tutto</b> (clienti, punti, premi, utenti) e riparte da zero. Prima ti scarica una copia di sicurezza. Usalo <b>solo</b> dopo le prove, prima di iniziare per davvero.</p><button class="btn bad" data-act="resetall">Azzera tutto…</button></div>
   <div class="card"><h2>${ic("pulse")} Diagnostica</h2><p class="mut">Serve se qualcosa non va: fai uno screenshot di questa scheda e mandalo. I dati restano solo su questo dispositivo.</p>
    <table><tr><td>App</td><td>${esc(S.versione || "…")}</td></tr><tr><td>Internet</td><td>${navigator.onLine ? "collegato" : "assente"}</td></tr><tr><td>Clienti online</td><td>${esc(online.line())}</td></tr><tr><td>Ultimo backup</td><td>${esc(ago(Math.max(ab.status().lastFile, ab.status().lastCloud)))}</td></tr>
@@ -564,11 +578,18 @@ const ACT = {
   startdeliver: (d) => { S.deliver = d.vid; S.dlist = []; go("catalogo"); S.deliver = d.vid; render(); },
   emetti: async (d) => { const r = g.data.riquadri.find((x) => x.id === d.id); if (!(await confirmBox("Emettere il buono?", `Il buono avrà tutti i ${fmt(r.residuo)} punti di questo riquadro.`, "Emetti buono"))) return; const id = await run(() => g.issueVoucher(d.id)); if (id) { toast("Buono emesso "); go("buono", { id }); } },
   print: async () => {
+    const id = S.p.id; await S.pronto; if ((await stampaDiretta(id)) || S.view !== "buono" || S.p.id !== id) return;
     const f = S.foglio?.id === S.p.id ? S.foglio.file : null;
     if (!f) { toast("Etichetta non pronta: stampo su foglio normale", true); return stampaPagina("normale"); }
     if (!navigator.canShare?.({ files: [f] })) return stampaPagina("etichetta");
     try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== "AbortError") stampaPagina("etichetta"); }
   },
+  ponteprova: async () => {
+    toast("Cerco la stampante… se Chrome chiede un permesso tocca Consenti"); const e = await ponte.stato();
+    if (e === "pronta") ponte.accendi(true);
+    toast(e === "pronta" ? "Stampante trovata: stampa diretta accesa" : e === "assente" ? "Termux c'è, ma non trovo la stampante: è accesa e sullo stesso Wi-Fi?" : "Termux non risponde: aprilo e riprova", e !== "pronta"); render();
+  },
+  pontespegni: () => { ponte.accendi(false); toast("Stampa diretta spenta: si stampa come prima"); render(); },
   printnormale: () => stampaPagina("normale"),
   cancelv: async (d) => { const v = await ask("Annulla buono", [{ name: "motivo", label: "Motivo obbligatorio" }], "Annulla buono", "I punti tornano nel riquadro."); if (!v) return; if ((await run(() => g.cancelVoucher(d.id, v.motivo))) !== undefined) { toast("Buono annullato"); render(); } },
   redeem: async (d) => {
