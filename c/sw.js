@@ -3,7 +3,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let m = {}; try { m = e.data.json(); } catch { /* messaggio vuoto: uso il testo generico */ }
-  e.waitUntil(self.registration.showNotification(m.t || "Night and Day Claudi", { body: m.x || "C'è una novità per te.", icon: "../icon-180.png", badge: "../icon-180.png", tag: m.id || "avviso" }));
+  e.waitUntil(self.registration.showNotification(m.t || "Night and Day Claudi", { body: m.x || "C'è una novità per te.", icon: "icona-180.png", badge: "distintivo.png", tag: m.id || "avviso" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

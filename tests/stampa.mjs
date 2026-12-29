@@ -32,6 +32,17 @@ for (const punti of [1, 5020, 124950]) {
   assert.ok(r.bordi[0] >= 1.8 && r.bordi[1] <= 60.2 && r.bordi[2] >= 1.8 && r.bordi[3] <= 98.2, `fuori dalla parte stampabile: ${r.bordi}`); assert.ok(r.bordi[1] - r.bordi[0] > 54 && r.bordi[3] - r.bordi[2] > 92, "l'etichetta non è piena");
   assert.ok(r.qr?.includes(codice), "QR non leggibile: " + r.qr); ok(`${punti} punti: foglio 62×100, piena (${(r.bordi[3] - r.bordi[2]).toFixed(0)}×${(r.bordi[1] - r.bordi[0]).toFixed(0)} mm), QR letto`);
 }
+// "Emetti e stampa": dal tastierino dei punti alla finestra di stampa con un tocco solo
+const conta = () => p.evaluate(() => { const g = window.__g; return { r: g.data.riquadri.length, v: g.data.vouchers.length, tot: g.data.vouchers.reduce((n, v) => n + v.punti, 0) + g.data.riquadri.reduce((n, r) => n + r.residuo, 0) }; });
+const veloce = async (cifra) => { while (await p.locator("text=‹ Indietro").count()) await p.click("text=‹ Indietro >> nth=0"); await p.evaluate(() => { window.__file = null; window.__stampato = null; }); await p.click(".big:has-text('Nuovo accumulo')"); await p.click("[data-act=addriq] >> nth=0"); await p.waitForSelector(".modal .kp"); assert.ok(await p.locator('.modal [data-x="2"]').isDisabled()); await p.click(`.modal [data-q="${cifra}"]`); await p.click('.modal [data-x="2"]'); await p.waitForSelector(".qrbox"); };
+{
+  const prima = await conta(); await veloce(500); await p.waitForFunction(() => window.__file); const r = await leggi(), dopo = await conta(), v = await p.evaluate(() => window.__g.data.vouchers.at(-1));
+  assert.deepEqual(dopo, { r: prima.r + 1, v: prima.v + 1, tot: prima.tot + 500 }); assert.equal(v.punti, 500); assert.equal(v.stato, "disponibile"); assert.equal(v.customerId, null); assert.equal(r.nome, `buono-${v.codice}.pdf`); assert.ok(r.qr?.includes(v.codice)); ok("Emetti e stampa: un tocco, un solo buono da 500 punti, si apre la stampa del buono giusto");
+  await p.evaluate(() => { window.__annulla = true; }); await veloce(200); await p.waitForFunction(() => window.__file); assert.equal(await p.evaluate(() => window.__stampato), null); assert.equal((await conta()).v, prima.v + 2); ok("Emetti e stampa: se si chiude la stampa il buono resta sullo schermo, senza rifarlo");
+  await p.evaluate(() => { window.__annulla = false; window.__share = navigator.share; navigator.share = async () => { throw new DOMException("serve un tocco", "NotAllowedError"); }; }); await veloce(100); await p.waitForSelector("text=tocca «Stampa buono»"); assert.equal(await p.evaluate(() => window.__stampato), null); assert.equal((await conta()).v, prima.v + 3);
+  await p.evaluate(() => { navigator.share = window.__share; }); await p.click("[data-act=print]"); await p.waitForFunction(() => window.__file); ok("Emetti e stampa: se l'iPad vuole un altro tocco, basta «Stampa buono» (nessun doppione)");
+  await p.click("text=‹ Indietro >> nth=0"); await apri(5020);
+}
 await p.evaluate(() => { window.__annulla = true; window.__stampato = null; }); await p.click("[data-act=print]"); await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.__stampato), null); ok("condivisione chiusa dall'operatore: non parte un'altra stampa");
 await p.evaluate(() => { window.__senzaCondivisione = true; }); await p.click("[data-act=print]"); await p.waitForFunction(() => window.__stampato === "etichetta"); ok("senza condivisione: stampa la pagina con l'etichetta");
 await p.click("[data-act=printnormale]"); await p.waitForFunction(() => window.__stampato === "normale"); ok("foglio normale: ancora disponibile");

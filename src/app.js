@@ -67,10 +67,10 @@ function askPunti(titolo, chi) {
       <div class="kpbox"><div class="seg" role="group" aria-label="Dove scrive il tastierino"><button class="on" data-t="punti" aria-pressed="true">Punti</button><button data-t="fish" aria-pressed="false">Buoni gialli</button></div><div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map((n) => `<button class="btn" data-k="${n}">${n}</button>`).join("")}<button class="btn" data-k="C" aria-label="Azzera il campo scelto">C</button><button class="btn" data-k="0">0</button><button class="btn" data-k="B" aria-label="Cancella l'ultima cifra">${ic("backspace")}</button></div></div>
       <div class="kpextra"><label>Buoni omaggio (gialli) in questa giocata — interno</label><div class="stepper"><button class="btn" data-st="-1" aria-label="Un buono omaggio in meno">${ic("minus")}</button><input name="fish" inputmode="none" autocomplete="off" value="0" aria-label="Buoni omaggio"><button class="btn" data-st="1" aria-label="Un buono omaggio in più">${ic("plus")}</button></div>
       <label>Nota (facoltativa: es. sabato sera)</label><input name="nota" autocomplete="off"></div></div>
-      <div class="row kpazioni"><button class="btn ghost" data-x="0">Annulla</button><button class="btn" data-k="C">Azzera totale</button><span class="sp"></span><button class="btn pri" data-x="1" style="min-width:200px;min-height:60px;font-size:20px" disabled>${ic("check")} Conferma</button></div></div>`;
+      <div class="row kpazioni"><button class="btn ghost" data-x="0">Annulla</button><button class="btn" data-k="C">Azzera totale</button><span class="sp"></span><button class="btn" data-x="1" style="min-height:60px" disabled>${ic("check")} Solo punti</button><button class="btn pri" data-x="2" style="min-width:200px;min-height:60px;font-size:20px" disabled>${ic("print")} Emetti e stampa</button></div></div>`;
     document.body.appendChild(m); collegaEtichette(m);
-    const tot = m.querySelector("[name=punti]"), fish = m.querySelector("[name=fish]"), ok = m.querySelector('[data-x="1"]'); let dove = "punti";
-    const cifre = () => tot.value.replace(/\D/g, ""), mostra = (n) => { const v = String(n).replace(/\D/g, "").replace(/^0+/, "").slice(0, 9); tot.value = v ? fmt(v) : ""; ok.disabled = !v; };
+    const tot = m.querySelector("[name=punti]"), fish = m.querySelector("[name=fish]"), ok = m.querySelectorAll('[data-x="1"],[data-x="2"]'); let dove = "punti";
+    const cifre = () => tot.value.replace(/\D/g, ""), mostra = (n) => { const v = String(n).replace(/\D/g, "").replace(/^0+/, "").slice(0, 9); tot.value = v ? fmt(v) : ""; ok.forEach((x) => { x.disabled = !v; }); };
     const nFish = () => String(fish.value).replace(/\D/g, "").replace(/^0+/, ""), mostraFish = (n) => { fish.value = String(n).replace(/\D/g, "").replace(/^0+/, "").slice(0, 3) || "0"; };
     const scegli = (d) => { dove = d; m.querySelectorAll("[data-t]").forEach((b) => { const on = b.dataset.t === d; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); tot.classList.toggle("attivo", d === "punti"); fish.classList.toggle("attivo", d === "fish"); };
     tot.addEventListener("input", () => mostra(tot.value)); fish.addEventListener("input", () => mostraFish(fish.value));
@@ -82,8 +82,8 @@ function askPunti(titolo, chi) {
       if (b?.dataset.k) { const k = b.dataset.k; if (dove === "fish") return mostraFish(k === "C" ? "" : k === "B" ? nFish().slice(0, -1) : nFish() + k); return mostra(k === "C" ? "" : k === "B" ? cifre().slice(0, -1) : cifre() + k); }
       if (b?.dataset.st) { mostraFish((Number(nFish()) || 0) + Number(b.dataset.st) < 0 ? 0 : (Number(nFish()) || 0) + Number(b.dataset.st)); return; }
       if (x === undefined && e.target !== m) return;
-      const out = x === "1" ? { punti: cifre(), fish: nFish() || "0", nota: m.querySelector("[name=nota]").value } : null;
-      if (x === "1" && !cifre()) return; m.remove(); res(out);
+      const si = x === "1" || x === "2", out = si ? { punti: cifre(), fish: nFish() || "0", nota: m.querySelector("[name=nota]").value, stampa: x === "2" } : null;
+      if (si && !cifre()) return; m.remove(); res(out);
     };
   });
 }
@@ -203,6 +203,13 @@ async function preparaEtichetta() {
   const v = g.data.vouchers.find((x) => x.id === S.p.id), im = document.querySelector("img.et"); if (!v || !im) return;
   try { const cv = await etichetta(v); im.src = cv.toDataURL("image/png"); S.foglio = { id: v.id, file: new File([pdf(cv)], "buono-" + v.codice + ".pdf", { type: "application/pdf" }) }; }
   catch (e) { S.foglio = null; console.error(e); }
+}
+/** "Emetti e stampa": apre da sola la finestra di stampa. Se l'iPad non lo permette il buono è già sullo schermo: basta toccare "Stampa buono" */
+async function stampaSubito(id) {
+  await S.pronto; const f = S.foglio?.id === id ? S.foglio.file : null, qui = S.view === "buono" && S.p.id === id;
+  if (!qui) return;
+  try { if (!f || !navigator.canShare?.({ files: [f] })) throw new Error("condivisione non disponibile"); await navigator.share({ files: [f] }); }
+  catch (e) { if (e.name !== "AbortError") toast("Buono pronto: tocca «Stampa buono»"); }
 }
 const stampaPagina = (formato) => { document.documentElement.dataset.stampa = formato; window.print(); };
 function vBuono() {
@@ -406,8 +413,8 @@ function vInventario() {
 function vGuida() {
   const G = (t, steps, extra = "") => `<div class="card"><h2 style="margin-top:0">${t}</h2><ol class="guida">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>${extra}</div>`;
   return `${top("Guida")}<p class="mut">Tocca “Indietro” per tornare. Se ti blocchi, chiedi a Riccardo.</p>
-  ${G("1. Il cliente ha fatto dei punti", ["Dalla home tocca <b>Nuovo accumulo</b>.", "Scegli <b>Cliente occasionale</b> (senza nome) oppure cerca il cliente.", "Scrivi i <b>punti</b> totalizzati e i <b>buoni omaggio</b> usati in quella giocata.", "Tocca <b>Aggiungi</b>. Ogni giocata resta separata dalle altre."])}
-  ${G("2. Dare il buono al cliente", ["Vai in <b>Punti e buoni</b> e apri il cliente.", "Sul riquadro della giocata tocca <b>Emetti buono</b> e conferma.", "Si apre il buono con il <b>QR</b>. Tocca <b>Stampa</b>.", "Consegna il tagliandino al cliente. <b>Un buono vale una sola volta.</b>"])}
+  ${G("1. Il cliente ha fatto dei punti", ["Dalla home tocca <b>Nuovo accumulo</b>.", "Scegli <b>Cliente occasionale</b> (senza nome) oppure cerca il cliente.", "Scrivi i <b>punti</b> totalizzati e i <b>buoni omaggio</b> usati in quella giocata.", "Tocca <b>Emetti e stampa</b>: il buono è fatto e si apre la stampa. Tocca <b>Stampa</b>, controlla che sia la Brother e tocca di nuovo <b>Stampa</b>.", "Se il cliente vuole tenere i punti da parte tocca <b>Solo punti</b>: il buono lo fai dopo."])}
+  ${G("2. Dare il buono dopo (se avevi toccato “Solo punti”)", ["Vai in <b>Punti e buoni</b> e apri il cliente.", "Sul riquadro della giocata tocca <b>Emetti buono</b> e conferma.", "Si apre il buono con il <b>QR</b>. Tocca <b>Stampa</b>.", "Consegna il tagliandino al cliente. <b>Un buono vale una sola volta.</b>"])}
   ${G("3. Il cliente porta il buono", ["Dalla home tocca <b>Scansiona QR</b> e inquadra il QR del tagliandino.", "Sullo schermo vedi i <b>punti</b> e i buoni omaggio. Controlla che sia scritto <b>Buono valido</b>.", "Tocca <b>Convalida buono</b>: da ora non si può più riusare.", "Tocca <b>Consegna premi</b> e scegli il premio: i pezzi si scalano da soli."], `<p class="mut">Se il QR non si legge: <b>⌨ Scrivi il codice</b> e scrivi il codice sotto il QR.</p>`)}
   ${G("4. Consegnare un premio (senza buono)", ["Apri <b>Catalogo premi</b> e tocca il premio.", "Tocca <b>Consegna 1</b> e conferma."])}
   ${G("5. A fine serata", ["Controlla in home la scritta <b>“Ultimo backup al sicuro”</b>: deve essere verde.", "Se è <b>rossa</b>, Riccardo tocca <b>Salva ora</b>."])}
@@ -437,7 +444,7 @@ function render() {
     html = (VIEWS[v] || vHome)();
   }
   $app.innerHTML = html; collegaEtichette($app);
-  if (S.view === "buono" && g.user) preparaEtichetta();
+  if (S.view === "buono" && g.user) S.pronto = preparaEtichetta();
   if (!S.recovery && !g.needsSetup && g.user && S.view === "scan" && !S.p.res) setTimeout(startScan, 0);
   if (!S.recovery && S.sheet && g.user && !g.needsSetup) $app.insertAdjacentHTML("beforeend", sheetHtml());
   const cq = document.getElementById("cq");
@@ -480,7 +487,11 @@ const ACT = {
     render();
   },
   newcust: async () => { const v = await ask("Nuovo cliente", [{ name: "nome", label: "Nome" }, { name: "telefono", label: "Telefono (facoltativo)", type: "tel" }]); if (!v) return; const id = await run(() => g.addCustomer(v)); if (id) { toast("Cliente creato"); go("cliente", { id }); } },
-  addriq: async (d) => { const cl = d.id ? g.data.customers.find((x) => x.id === d.id) : null; const v = await askPunti("Nuovo accumulo", cl ? cl.nome : "Cliente occasionale (senza nome)"); if (!v) return; const r = await run(() => g.addRiquadro({ customerId: d.id || null, punti: v.punti, fish: v.fish, nota: v.nota })); if (r) { toast("Accumulo registrato"); go("cliente", { id: d.id || null }); } },
+  addriq: async (d) => { const cl = d.id ? g.data.customers.find((x) => x.id === d.id) : null; const v = await askPunti("Nuovo accumulo", cl ? cl.nome : "Cliente occasionale (senza nome)"); if (!v) return; const r = await run(() => g.addRiquadro({ customerId: d.id || null, punti: v.punti, fish: v.fish, nota: v.nota })); if (!r) return;
+    const id = v.stampa ? await run(() => g.issueVoucher(r)) : null; // se il buono non esce i punti restano nel riquadro: si vede e si riprova da lì
+    if (!id) { if (!v.stampa) toast("Accumulo registrato"); return go("cliente", { id: d.id || null }); }
+    toast("Buono emesso "); go("buono", { id }); await stampaSubito(id);
+  },
   sottrai: async (d) => { const v = await ask("Sottrai punti", [{ name: "punti", label: "Quanti punti togliere", type: "number", mode: "numeric" }, { name: "motivo", label: "Motivo (es. peluche)" }], "Sottrai"); if (!v) return; if (await run(() => g.adjustRiquadro(d.id, -Math.abs(Number(v.punti)), v.motivo)) !== undefined) { toast("Punti sottratti"); render(); } },
   correggi: async (d) => { const v = await ask("Correzione manuale", [{ name: "punti", label: "Punti da aggiungere (+) o togliere (−)", type: "number" }, { name: "motivo", label: "Motivo obbligatorio" }], "Correggi"); if (!v) return; if (await run(() => g.adjustRiquadro(d.id, Number(v.punti), v.motivo, "correzione")) !== undefined) { toast("Correzione registrata"); render(); } },
   setfish: async (d) => { const v = await ask("Correggi buoni omaggio", [{ name: "fish", label: "Numero giusto di buoni omaggio", type: "number", mode: "numeric" }, { name: "motivo", label: "Motivo obbligatorio" }], "Correggi"); if (!v) return; if ((await run(() => g.setFish(d.id, v.fish, v.motivo))) !== undefined) { toast("Buoni omaggio corretti"); render(); } },
