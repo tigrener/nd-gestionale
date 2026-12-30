@@ -6,7 +6,7 @@ const axePath = req.resolve("axe-core/axe.min.js"), BASE = "http://localhost:876
 const V = (v) => (typeof v === "string" ? { stringValue: v } : typeof v === "boolean" ? { booleanValue: v } : { integerValue: String(v) }), F = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, V(v)])) });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS" };
 const now = Date.now(), prof = (nome, email, off) => F({ nome, email, consensoConto: true, consensoOfferte: off, ts: now - 1000 });
-const docs = new Map([["membri/u1", { fields: { nome: V("Marco"), punti: V(100), buoni: { arrayValue: {} }, aggiornato: V(now) } }], ["profili/u1", prof("Marco", "io@example.it", false)], ["profili/u2", prof("Anna", "anna@example.it", true)], ["profili/u3", prof("Ugo", "ugo@example.it", true)], ["catalogo/p1", F({ nome: "Peluche", punti: 5000, disp: "disponibile" })]]);
+const docs = new Map([["membri/u1", { fields: { nome: V("Marco"), punti: V(100), buoni: { arrayValue: { values: [{ mapValue: { fields: { key: V("k1"), punti: V(50), stato: V("utilizzato"), emesso: V(5) } } }] } }, aggiornato: V(now) } }], ["profili/u1", prof("Marco", "io@example.it", false)], ["profili/u2", prof("Anna", "anna@example.it", true)], ["profili/u3", prof("Ugo", "ugo@example.it", true)], ["catalogo/p1", F({ nome: "Peluche", punti: 5000, disp: "disponibile" })]]);
 const inviati = { email: [], push: [] }; let quota = 100, fermati = {}, cade = 0;
 const servizio = async (route) => {
   const q = route.request(), u = new URL(q.url()), m = q.method(), j = (o, s = 200) => route.fulfill({ status: s, contentType: "application/json", headers: CORS, body: JSON.stringify(o) });

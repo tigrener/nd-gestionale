@@ -1,7 +1,7 @@
 // Pagina del cliente. Solo lettura dei propri dati: i punti si modificano SOLO dall'iPad della giostra.
 import CONFIG from "./config.js";
 import qrcode from "../src/vendor/qrcode.mjs";
-import { couponUrl } from "../src/link.js";
+import { couponUrl, dalGiornoDopo } from "../src/link.js";
 import { deb64u } from "../src/push.js";
 import { h, fmt } from "./base.js";
 import { catalogo, palco, chiudiScheda } from "./catalogo.js";
@@ -18,6 +18,7 @@ const testa = () => h("div", { class: "testa" }, h("img", { src: "vetrina/logo.w
 const quanti = (n) => h("span", { class: fmt(n).length > 8 ? "punti lungo" : "punti" }, h("b", {}, fmt(n)), " punti");
 const chiama = (nome, dopo = "") => { let n = String(nome).trim(); if (n.length > 12) n = n.split(" ")[0]; if (n.length > 14) n = n.slice(0, 13) + "…"; return h("span", { class: n.length > 9 ? "lungo" : "" }, n + dopo); }; // nel saluto basta il primo nome; quelli lunghi si scrivono più piccoli
 const ora = (ts) => new Date(ts).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+const giorno = (ts) => new Date(ts).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
 const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 export async function voucherKey(codice) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm(codice))); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
@@ -57,6 +58,10 @@ async function token() {
 const headers = async () => ({ Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" });
 async function getDoc(path, auth = true) { try { const r = await call(`${FS()}/${path}${auth ? "" : "?key=" + KEY()}`, auth ? { headers: await headers() } : {}); return docOut(await r.json()); } catch (e) { if (e.code === "nontrovato") return null; throw e; } }
 async function listDocs(col) { const r = await call(`${FS()}/${col}?pageSize=300`, { headers: await headers() }); const j = await r.json(); return (j.documents || []).map((d) => ({ id: d.name.split("/").pop(), ...docOut(d) })); }
+/** il profilo con la data vera di iscrizione, scritta dal servizio (ts cambia a ogni scelta) */
+async function getProf(uid) { try { const j = await (await call(`${FS()}/profili/${uid}`, { headers: await headers() })).json(), p = docOut(j); return { ...p, nato: Date.parse(j.createTime) || p.ts }; } catch (e) { if (e.code === "nontrovato") return null; throw e; } }
+/** da quando si può ritirare il regalo: con un buono subito (0), senza buono dal giorno dopo l'iscrizione. Chi decide davvero è il tablet in cassa */
+const regaloDal = (nato, conBuono) => { const d = conBuono ? 0 : dalGiornoDopo(nato); return d > Date.now() ? d : 0; };
 const toFields = (o) => JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)])) });
 async function putDoc(path, o) { await call(`${FS()}/${path}`, { method: "PATCH", headers: await headers(), body: toFields(o) }); }
 async function createDoc(col, id, o) { await call(`${FS()}/${col}?documentId=${encodeURIComponent(id)}`, { method: "POST", headers: await headers(), body: toFields(o) }); }
@@ -89,15 +94,18 @@ async function vBuono(code) {
   show(...kids);
 }
 
+/** QR generico (cartello in giostra): ci si iscrive anche senza un buono */
+async function vIscriviti() { show(h("p", {}, "Un attimo…")); const imp = await getDoc("impostazioni/avvisi", false).catch(() => null); vIscrizione("", "", { regalo: imp?.regalo }); }
 /** iscrizione veloce: nome, email (obbligatoria) e si è dentro, senza aspettare messaggi. L'email si conferma dopo; subito dopo c'è il passo delle notifiche */
 function vIscrizione(key, nome = "", buono = null) {
+  const conPunti = buono?.punti != null, dal = regaloDal(Date.now(), conPunti);
   const sicura = sess()?.email || ""; // chi arriva dal link dell'email l'ha già confermata: non la richiedo
   const f = h("form", { class: "modulo", novalidate: "" }, h("h1", {}, "Iscriviti e scopri tutto"),
     h("label", { for: "n" }, "Il tuo nome"), h("input", { id: "n", type: "text", autocomplete: "name", value: nome }),
     ...(sicura ? [] : [h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email" })]),
     h("label", { class: "chk" }, h("input", { id: "c1", type: "checkbox" }), h("span", {}, "Accetto di creare il mio conto e che nome ed email siano trattati come spiegato nell'", h("a", { href: "privacy.html" }, "informativa"), ".")),
     h("label", { class: "chk" }, h("input", { id: "c2", type: "checkbox" }), h("span", {}, "Voglio le offerte anche via email. Facoltativo.")),
-    h("div", { id: "m" }), h("button", { type: "submit", class: "b" }, "Entra e guarda i premi"), buono?.regalo ? h("p", { class: "mut" }, `*Il regalo (${buono.regalo}) arriva appena attivi le notifiche.`) : "");
+    h("div", { id: "m" }), h("button", { type: "submit", class: "b" }, "Entra e guarda i premi"), buono?.regalo ? h("p", { class: "mut" }, dal ? `*Il regalo (${buono.regalo}) è per chi attiva le notifiche: lo ritiri in giostra dal ${giorno(dal)}. Hai già un buono? Inquadra il suo QR e il regalo vale subito.` : `*Il regalo (${buono.regalo}) arriva appena attivi le notifiche.`) : "");
   f.addEventListener("submit", async (ev) => {
     ev.preventDefault(); const m = f.querySelector("#m"), n = f.querySelector("#n").value.trim().slice(0, 80), tasto = f.querySelector("button[type=submit]");
     const bad = (x) => { m.replaceChildren(h("div", { class: "err", role: "alert" }, x)); m.scrollIntoView({ block: "center" }); };
@@ -110,12 +118,12 @@ function vIscrizione(key, nome = "", buono = null) {
       const s = sess(), prof = { nome: n, email, consensoConto: true, consensoOfferte: !!sicura && offerte, ts: Date.now() }; // le offerte partono solo verso email confermate
       await putDoc(`profili/${s.uid}`, prof); if (key) await collega(key, prof, true);
       if (offerte && !sicura) await chiediConferma(email, true).catch(() => {}); // se oggi le email sono finite si conferma dopo, dal conto
-      vNotifiche(prof);
+      prof.dal = regaloDal(prof.ts, !!key); vNotifiche(prof);
     } catch (e) { tasto.disabled = false; m.replaceChildren(errBox(e)); }
   });
-  const testo = buono ? ["Hai ", quanti(buono.punti), h("small", {}, "nel tuo buono valido")] : [h("strong", {}, "Ci siamo quasi!")];
+  const testo = conPunti ? ["Hai ", quanti(buono.punti), h("small", {}, "nel tuo buono valido")] : [h("strong", {}, buono ? "Scopri tutti i premi!" : "Ci siamo quasi!")];
   scena(h("div", { class: "alto" }, palco(testo, [["gettoni", 15.5], ["iphone-17-pro-max", 17], ["regalo", 16.5]])),
-    h("div", { class: "tre" }, ...(buono?.regalo ? [h("div", {}, h("b", {}, buono.regalo), "in regalo, subito*")] : []), h("div", {}, h("b", {}, "Tutti i premi"), "fino all'iPhone 17"), h("div", {}, h("b", {}, "Offerte speciali"), "per i nostri clienti")),
+    h("div", { class: "tre" }, ...(buono?.regalo ? [h("div", {}, h("b", {}, buono.regalo), dal ? "in regalo, da domani*" : "in regalo, subito*")] : []), h("div", {}, h("b", {}, "Tutti i premi"), "fino all'iPhone 17"), h("div", {}, h("b", {}, "Offerte speciali"), "per i nostri clienti")),
     f, sicura ? "" : h("div", { class: "foglio" }, h("button", { class: "filo", onclick: () => vEntra() }, "Ho già un conto: entra")));
 }
 /** passo subito dopo l'iscrizione: le notifiche. Chi non può o non vuole va al suo conto (il consenso deve restare libero) */
@@ -189,7 +197,7 @@ function vIscrizioneEmail(key, nome = "", email = "") {
 function vEntra() {
   const f = h("form", { class: "modulo", novalidate: "" }, h("h1", {}, "Entra nel tuo conto"), h("p", { class: "mut" }, "Niente password: ti mandiamo un link via email."),
     h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email", value: LS.getItem("nd_c_email") || "" }), h("div", { id: "m" }), h("button", { type: "submit", class: "b" }, "Invia il link"),
-    ...(APERTA() ? [incollaLink()] : []));
+    ...(APERTA() ? [incollaLink()] : []), h("button", { type: "button", class: "filo", onclick: () => vIscriviti() }, "Non ho un conto: iscriviti"));
   f.addEventListener("submit", async (ev) => { ev.preventDefault(); const e = f.querySelector("#e").value.trim(), m = f.querySelector("#m");
     if (!/^\S+@\S+\.\S+$/.test(e)) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Controlla l'email: sembra incompleta."));
     try { await inviaLink(e, ""); LS.setItem("nd_c_email", e); show(h("div", { class: "card" }, h("h1", {}, "Controlla la tua email"), h("p", {}, "Apri il messaggio e tocca il link per entrare."))); } catch (er) { m.replaceChildren(errBox(er)); } });
@@ -267,11 +275,13 @@ async function vConto(dove = vista, fermo = false) {
   if (!fermo) { vista = dove; show(h("p", {}, "Carico il tuo conto…")); }
   const mia = schermata, ultimo = LS.getItem("nd_c_key"); let m, cat, prof, imp, rif = null, inArrivo = null, buono = null, coupon = [];
   try {
-    [m, cat, prof, imp] = await Promise.all([getDoc(`membri/${s.uid}`), listDocs("catalogo"), getDoc(`profili/${s.uid}`), getDoc("impostazioni/avvisi", false).catch(() => null)]);
+    [m, cat, prof, imp] = await Promise.all([getDoc(`membri/${s.uid}`), listDocs("catalogo"), getProf(s.uid), getDoc("impostazioni/avvisi", false).catch(() => null)]);
     if (ultimo && !m?.buoni?.some((b) => b.key === ultimo)) { rif = await rifiuto(ultimo); if (!m && !rif) buono = await getDoc(`buoni/${ultimo}`, false).catch(() => null); }
   } catch (e) { if (!fermo && mia === schermata) show(errBox(e), h("button", { onclick: () => vConto() }, "Riprova")); return false; }
-  const vuoleOfferte = !!(m && prof && (prof.consensoOfferte || prof.consensoNotifiche)); if (vuoleOfferte) coupon = await leggiCoupon(s.uid, prof).catch((e) => e);
-  const notifiche = m && prof ? await cardNotifiche(prof, imp).catch(() => null) : null;
+  const dentro = !!prof && (!!m || !ultimo || !!rif); // iscritto: con il buono già collegato, oppure senza un buono in arrivo
+  if (prof) prof.dal = regaloDal(prof.nato, !!m?.buoni?.length || (!!ultimo && !rif));
+  const vuoleOfferte = !!(dentro && (prof.consensoOfferte || prof.consensoNotifiche)); if (vuoleOfferte) coupon = await leggiCoupon(s.uid, prof).catch((e) => e);
+  const notifiche = dentro ? await cardNotifiche(prof, imp).catch(() => null) : null;
   const regalo = notifiche && !prof.consensoNotifiche && imp?.regalo && !(await getDoc(`usi/benvenuto_${s.uid}`).catch(() => null)) ? imp.regalo : "";
   if (mia !== schermata) return false; // nel frattempo il cliente è andato su un'altra schermata
 
@@ -283,15 +293,15 @@ async function vConto(dove = vista, fermo = false) {
     if (ultimo && !rif) inArrivo = ultimo;
     stato = () => [rif ? cardRifiuto(rif, ultimo)
       : io != null ? card("Iscrizione riuscita!", h("p", {}, "I punti sono nel tuo buono. Lo stiamo collegando al conto: questa pagina si aggiorna da sola. Intanto tieni il tagliandino."), aggiorna())
-      : !ultimo ? card("Manca solo il buono", h("p", {}, "Il tuo conto è pronto. Inquadra con la fotocamera il QR del tuo buono e tocca «Collega al mio conto»: i punti arrivano in pochi secondi."), aggiorna())
+      : !ultimo ? card("Il tuo conto è pronto", h("p", {}, "Quando giochi e ricevi un buono, inquadra il suo QR con la fotocamera e tocca «Collega al mio conto»: i punti arrivano qui."), aggiorna())
       : card("Quasi fatto!", h("p", {}, "Il tuo conto è creato. I punti compariranno qui appena la giostra li aggiorna."), aggiorna())];
   } else if (ultimo) { // buono appena collegato ma non ancora elaborato dalla giostra: il cliente deve sapere che sta arrivando (o perché no)
     if (m.buoni?.some((b) => b.key === ultimo)) dimentica();
     else if (rif) { dimentica(); stato = () => [cardRifiuto(rif, ultimo)]; }
     else if (Date.now() - Number(LS.getItem("nd_c_key_ts")) < 86400000) { inArrivo = ultimo; stato = () => [card("Buono in arrivo", h("p", {}, "Lo stiamo aggiungendo al tuo conto: questa pagina si aggiorna da sola."), aggiorna())]; }
   }
-  const nome = m?.nome || prof?.nome || "", daUsare = Array.isArray(coupon) ? coupon.filter((c) => !c.usato) : [];
-  const dono = daUsare.length ? [daUsare[0].titolo, "Tocca qui e mostra il QR in giostra"] : regalo ? [`${regalo} in regalo`, "Tocca qui e attiva le notifiche"] : null;
+  const nome = m?.nome || prof?.nome || "", daUsare = Array.isArray(coupon) ? coupon.filter((c) => !c.usato).sort((a, b) => !!dopo(a, prof) - !!dopo(b, prof)) : [];
+  const dono = daUsare.length ? [daUsare[0].titolo, dopo(daUsare[0], prof) ? `Lo ritiri in giostra dal ${giorno(prof.dal)}` : "Tocca qui e mostra il QR in giostra"] : regalo ? [`${regalo} in regalo`, "Tocca qui e attiva le notifiche"] : null;
   const saluto = nome ? ["Ciao ", chiama(nome, io == null ? "!" : ","), io == null ? "" : " hai"] : [io == null ? "Ciao!" : "Hai"];
   const avvisi = stato(), premi = h("section", { class: "pannello", "aria-label": "Premi" }, catalogo({ premi: cat, io, accendi: !acceso, testo: io == null ? [h("strong", {}, ...saluto)] : [...saluto, h("br"), quanti(io)],
     avvisi: [...(avvisi.length ? [h("div", { class: "avvisi" }, ...avvisi)] : []), ...(dono ? [h("button", { type: "button", class: "dono", onclick: () => vai("conto") }, h("img", { src: "vetrina/gettoni.webp", alt: "" }), h("span", {}, h("b", {}, dono[0]), dono[1]))] : [])] })); acceso = true;
@@ -299,7 +309,7 @@ async function vConto(dove = vista, fermo = false) {
   const spiega = !validi.length ? "" : `${m.punti ? `${fmt(neiBuoni)} sono` : "Sono"} ${validi.length === 1 ? "nel tuo buono valido" : `nei tuoi ${validi.length} buoni validi`}: portal${validi.length === 1 ? "o" : "i"} in giostra per usarl${validi.length === 1 ? "o" : "i"}.`;
   const saldo = h("div", { class: "saldo" }, h("p", {}, ...(nome ? [`Ciao ${nome}`] : ["Il mio conto"])), io == null ? "" : h("p", {}, quanti(io)), spiega ? h("p", {}, spiega) : "", m ? h("p", { class: "mut" }, `Ultimo aggiornamento dei punti: ${ora(m.aggiornato)}`) : "");
   const buoni = m ? card("I tuoi buoni", ...(m.buoni?.length ? m.buoni.map((b) => h("div", { class: "riga" }, h("span", {}, `${fmt(b.punti)} punti`, h("br"), h("span", { class: "mut" }, ora(b.emesso))), tag(b.stato))) : [h("p", { class: "mut" }, "Non hai ancora buoni.")])) : "";
-  const offerte = m && prof ? cardOfferte(prof, coupon) : "", conferma = prof && !s.email ? card("Conferma la tua email", h("p", {}, "Finché non la confermi, se cambi telefono o cancelli i dati del browser perdi il conto."), h("button", { class: "sec", onclick: () => vSalva(prof) }, "Conferma la mia email")) : "";
+  const offerte = dentro ? cardOfferte(prof, coupon) : "", conferma = prof && !s.email ? card("Conferma la tua email", h("p", {}, "Finché non la confermi, se cambi telefono o cancelli i dati del browser perdi il conto."), h("button", { class: "sec", onclick: () => vSalva(prof) }, "Conferma la mia email")) : "";
   const esci = () => { setSess(null); vista = "premi"; for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_rif", "nd_c_salva"]) LS.removeItem(x); vEntra(); };
   const uscita = h("button", { class: "sec", onclick: () => (s.email ? esci() : show(h("div", { class: "card" }, h("h1", {}, "Uscire dal conto?"), h("p", {}, "Non hai ancora confermato l'email: se esci non puoi più rientrare. I buoni di carta restano validi."), h("button", { onclick: () => vSalva(prof) }, "Conferma la mia email"), h("button", { class: "bad", onclick: esci }, "Esci lo stesso"), h("button", { class: "sec", onclick: () => vConto() }, "Torna al mio conto")))) }, "Esci");
   // quando le notifiche sono attive i coupon salgono subito sotto i punti; prima c'è l'invito ad attivarle
@@ -334,15 +344,17 @@ async function leggiCoupon(uid, prof) {
   const ora0 = Date.now(), tutti = (await listDocs("coupon")).filter((c) => c.attivo && (c.id !== "benvenuto" || prof.consensoNotifiche) && (!c.da || ora0 >= c.da) && (!c.a || ora0 <= c.a));
   return Promise.all(tutti.map(async (c) => ({ ...c, usato: !!(await getDoc(`usi/${c.id}_${uid}`)) })));
 }
+/** il regalo di benvenuto di chi non ha un buono non si può ancora ritirare */
+const dopo = (c, prof) => (c.id === "benvenuto" ? prof?.dal || 0 : 0);
 /** lista = coupon già letti, oppure l'errore avuto leggendoli */
 function cardOfferte(prof, lista) {
   if (!prof.consensoOfferte && !prof.consensoNotifiche) return h("div", { class: "card" }, h("h2", {}, "Offerte non attive"), h("p", { class: "mut" }, "Ti mandiamo coupon e offerte via email. Puoi cambiare idea in ogni momento."), h("button", { class: "sec", onclick: () => setOfferte(prof, true) }, "Attiva le offerte via email"));
   if (!Array.isArray(lista)) return h("div", { class: "card" }, h("h2", {}, "I tuoi coupon"), h("p", { class: "mut" }, msg(lista)));
   const attivi = lista.filter((c) => !c.usato), ordine = [...attivi, ...lista.filter((c) => c.usato)], uid = sess().uid;
   const righe = ordine.length ? ordine.map((c) => h("div", { class: "blocco" },
-    h("div", { class: "riga" }, h("b", {}, c.titolo), c.usato ? h("span", { class: "tag u" }, "Già usato") : h("span", { class: "tag v" }, "Valido")),
-    h("p", {}, c.testo), c.a ? h("p", { class: "mut" }, `Valido fino al ${new Date(c.a).toLocaleDateString("it-IT")}`) : "",
-    ...(c.usato ? [] : [qrCoupon(c.id, uid), h("p", { class: "mut" }, "Mostra questo QR in giostra: il coupon si usa una sola volta.")]))) : [h("p", { class: "mut" }, "Al momento non ci sono coupon attivi. Torna a trovarci!")];
+    h("div", { class: "riga" }, h("b", {}, c.titolo), c.usato ? h("span", { class: "tag u" }, "Già usato") : dopo(c, prof) ? h("span", { class: "tag" }, `Dal ${giorno(prof.dal)}`) : h("span", { class: "tag v" }, "Valido")),
+    dopo(c, prof) && !c.usato ? "" : h("p", {}, c.testo), c.a && !dopo(c, prof) ? h("p", { class: "mut" }, `Valido fino al ${new Date(c.a).toLocaleDateString("it-IT")}`) : "",
+    ...(c.usato ? [] : dopo(c, prof) ? [h("p", {}, `Torna a trovarci dal ${giorno(prof.dal)}: qui troverai il QR da mostrare. Se colleghi un buono vale subito.`)] : [qrCoupon(c.id, uid), h("p", { class: "mut" }, "Mostra questo QR in giostra: il coupon si usa una sola volta.")]))) : [h("p", { class: "mut" }, "Al momento non ci sono coupon attivi. Torna a trovarci!")];
   return h("div", { class: attivi.length ? "card coupon" : "card" }, h("h2", {}, "I tuoi coupon"), ...righe, prof.consensoOfferte ? "" : h("button", { class: "sec", onclick: () => setOfferte(prof, true) }, "Mandatemi le offerte anche via email"), h("button", { class: "filo", onclick: () => setOfferte(prof, false) }, "Non voglio più ricevere offerte"));
 }
 // ---------- notifiche sul telefono ----------
@@ -367,13 +379,13 @@ async function attivaNotifiche(prof, imp) {
     await salvaScelte(prof, !!prof.consensoOfferte, true);
     // benvenuto: la notifica parte dal telefono stesso, quindi arriva subito e fa vedere che funzionano; toccandola si apre il conto
     try { const regalo = imp.regalo && !(await getDoc(`usi/benvenuto_${sess().uid}`).catch(() => null));
-    await r.showNotification(regalo ? `${imp.regalo} in regalo per te!` : "Sei dentro!", { body: regalo ? "Tocca qui e mostra il QR in giostra per ritirarli." : "Ti avvisiamo qui quando c'è un'offerta.", icon: "icona-180.png", badge: "distintivo.png", tag: "benvenuto" }); } catch { /* il conto si apre lo stesso */ }
+    await r.showNotification(regalo ? `${imp.regalo} in regalo per te!` : "Sei dentro!", { body: regalo && prof.dal ? `Lo ritiri in giostra dal ${giorno(prof.dal)}.` : regalo ? "Tocca qui e mostra il QR in giostra per ritirarli." : "Ti avvisiamo qui quando c'è un'offerta.", icon: "icona-180.png", badge: "distintivo.png", tag: "benvenuto" }); } catch { /* il conto si apre lo stesso */ }
     vConto("conto");
   } catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
 }
 async function cardNotifiche(prof, imp, passo = false) {
   if (!imp?.chiave) return null; // servizio non ancora preparato
-  const invito = prof.consensoNotifiche || !imp.regalo || (await getDoc(`usi/benvenuto_${sess().uid}`).catch(() => null)) ? [] : [h("p", { class: "regalo" }, `${imp.regalo} in regalo se attivi le notifiche`)]; // il regalo vale una volta sola: chi l'ha già usato non rivede la promessa
+  const invito = prof.consensoNotifiche || !imp.regalo || (await getDoc(`usi/benvenuto_${sess().uid}`).catch(() => null)) ? [] : [h("p", { class: "regalo" }, `${imp.regalo} in regalo se attivi le notifiche${prof.dal ? `, da ritirare dal ${giorno(prof.dal)}` : ""}`)]; // il regalo vale una volta sola: chi l'ha già usato non rivede la promessa
   const tasto = passo && invito.length ? "Attiva e prendi il regalo" : "Attiva le notifiche";
   const card = passo ? (...k) => h("div", { class: "dentro" }, h("h1", {}, invito.length ? "Il tuo regalo ti aspetta" : "Resta aggiornato"), ...k) : (...k) => h("div", { class: "card" }, h("h2", {}, "Notifiche sul telefono"), ...k);
   if (!("Notification" in window && "serviceWorker" in navigator && "PushManager" in window)) {
@@ -413,6 +425,7 @@ function cancella() {
   if (q.get("oobCode") && q.get("s")) return salvaConto(q.get("oobCode"));
   if (q.get("oobCode")) return rientro(q.get("oobCode"), q.get("b") || "");
   if (hash.get("b")) return vBuono(decodeURIComponent(hash.get("b")));
-  if (hash.has("conto")) history.replaceState(null, "", location.pathname);
+  if (hash.has("iscriviti") && !sess()) return vIscriviti();
+  if (hash.has("conto") || hash.has("iscriviti")) history.replaceState(null, "", location.pathname);
   return sess() ? vConto(hash.has("conto") || daIcona ? "conto" : "premi") : vEntra();
 })();

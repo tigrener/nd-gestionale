@@ -6,7 +6,7 @@ Una sola schermata: **c/admin.html → 📣 Avvisi ai clienti**. Scrivi titolo e
 - **Chi riceve**: solo chi ha accettato (email e notifiche sono due scelte separate). Finché è accesa la **modalità prova** arriva tutto solo all'email scritta nelle impostazioni.
 - **Email**: le spedisce lo script `backend/avvisi.gs` dalla Gmail di chi lo installa. Limite di Google per le Gmail normali: circa 100 destinatari al giorno. Se finisce, il giorno dopo si tocca "Continua l'invio": nessuno riceve due volte.
 - **Notifiche**: su Android basta un tocco. Su iPhone (iOS 16.4 o più recente) il cliente deve prima aggiungere la pagina alla schermata Home; la pagina glielo spiega.
-- **Regalo**: è il coupon `benvenuto`, solo per chi attiva le **notifiche** sul telefono (chi accetta solo le email non lo vede e l'iPad lo rifiuta). Vale una volta per conto (non per persona: chi usa un'altra email può riprovarci).
+- **Regalo**: è il coupon `benvenuto`, solo per chi attiva le **notifiche** sul telefono (chi accetta solo le email non lo vede e l'iPad lo rifiuta). Vale una volta per conto (non per persona: chi usa un'altra email può riprovarci). Con un buono collegato vale subito, senza buono dal giorno dopo l'iscrizione.
 - **Chi si toglie** dal link nell'email viene escluso subito; il profilo si aggiorna quando si apre la schermata degli avvisi.
 
 ## Ordine di attivazione (ogni passo aspetta il precedente)

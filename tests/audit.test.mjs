@@ -16,7 +16,12 @@ function copyProject() {
   return dir;
 }
 const run = (dir) => { const r = spawnSync("node", ["scripts/audit.mjs"], { cwd: dir, encoding: "utf8" }); return { code: r.status, out: r.stdout }; };
-function mutate(file, fn) { const dir = copyProject(); const p = path.join(dir, file); fs.writeFileSync(p, fn(fs.readFileSync(p, "utf8"))); execSync("git add -A", { cwd: dir }); const r = run(dir); fs.rmSync(dir, { recursive: true, force: true }); return r; }
+// una copia sola per tutte le rotture (una alla volta): dopo ogni prova il file torna com'era. Copiare ogni volta tutte le foto era lentissimo.
+let copia = null; test.after(() => { if (copia) fs.rmSync(copia, { recursive: true, force: true }); });
+function mutate(file, fn) {
+  copia ||= copyProject(); const p = path.join(copia, file), prima = fs.readFileSync(p); fs.writeFileSync(p, fn(prima.toString("utf8"))); execSync("git add -A", { cwd: copia });
+  try { return run(copia); } finally { fs.writeFileSync(p, prima); execSync("git add -A", { cwd: copia }); }
+}
 
 test("il progetto com'è: audit senza errori", () => { const dir = copyProject(); const r = run(dir); fs.rmSync(dir, { recursive: true, force: true }); assert.equal(r.code, 0, r.out); assert.match(r.out, /0 errori/); });
 

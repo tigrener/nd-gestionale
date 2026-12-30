@@ -20,6 +20,14 @@ export class SyncEngine {
     if ((await this.cloud.list("richieste")).some((r) => !this.attese.has(r.id))) return true;
     return (await this.#facoltativa("consensi")).some((c) => this.g.data.customers.some((x) => x.uid === c.id)); // ha appena attivato le notifiche: il regalo deve valere subito
   }
+  /** coupon mostrato da chi si è iscritto senza un buono: leggo il suo profilo e creo la scheda. true = adesso il cliente c'è */
+  async conosci(uid) {
+    if (!this.g.user || !/^[A-Za-z0-9_-]{1,128}$/.test(uid || "")) return false;
+    if (this.g.data.customers.some((x) => x.uid === uid)) return true;
+    if (this.g.pendingForget().includes(uid)) return false; // conto che si sta cancellando: non deve rinascere
+    const p = await this.cloud.leggi(`profili/${uid}`); if (!p) return false;
+    await this.g.addMember({ uid, nome: p.nome, email: p.email, consensoOfferte: !!p.consensoOfferte || !!p.consensoNotifiche, consensoNotifiche: !!p.consensoNotifiche, quando: p.creatoOnline || p.ts }); return true;
+  }
   run() {
     this.running ||= this.#run().finally(() => { this.running = null; });
     return this.running;

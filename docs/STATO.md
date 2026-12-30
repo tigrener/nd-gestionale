@@ -107,16 +107,24 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - v30-v33 IN PRODUZIONE: nome giusto nelle email, collegamento dei buoni in pochi secondi (provato con telefoni veri). Backup su Google Drive attivo dall'iPad vero; **ripristino vero non provato**.
 - v34 **non pubblicata**: stampa a un tocco dal Samsung (`src/ponte.js`, `stampa-samsung/ponte.py`, guida `docs/STAMPA-SAMSUNG.md`), spenta finché non si attiva. Etichetta di prova uscita dalla Brother vera; il giro completo gestionale → Termux → stampante è provato solo con una stampante finta. **NON provati**: permesso di Chrome su Android, Termux in sottofondo, fotocamera del Samsung.
 
-## v38 (30/12/2026, PRONTA MA NON PUBBLICATA)
+## v38 (30/12/2026, IN PRODUZIONE)
 - **Tasto Home** in ogni schermata del gestionale, accanto a "Indietro", sempre nello stesso punto e sempre visibile: un tocco e si torna all'inizio (chiesto al banco il 30/12, primo giorno con un cliente vero). Prova: `tests/casa.mjs`.
 - Pagina cliente: se le notifiche sono bloccate spiega come sbloccarle e ricorda il regalo.
 - Prove: Chrome tutte; Safari tutte tranne `coupon-ipad` e `migrazione` (sul PC manca un pezzo del programma di prova, su Chrome passano). **NON provato** sul Samsung vero.
 - Da sistemare: su telefono la schermata Inventario scorre di lato di 12 px (c'era già).
 
-### Nella stessa v38: pagina clienti al neon e 51 premi (30/12/2026, NON PUBBLICATA)
+### Nella stessa v38: pagina clienti al neon e 51 premi
 - **Pagina clienti rifatta** (stile scelto dal proprietario: la giostra vera, pesche da un lato e coin pusher dall'altro). `c/catalogo.js` macchine, mensole, scheda del premio e ingresso · `c/neon.css` aspetto · `c/base.js` pezzi comuni · `c/vetrina/` foto ritagliate, sfondi e caratteri Barlow (licenza libera OFL). `c/stile.css` resta solo per `c/admin.html`.
 - **Percorso**: QR del buono → ingresso con i punti e subito nome ed email → passo delle notifiche con il regalo → catalogo. Il catalogo non si vede prima dell'iscrizione. In basso la barra «Premi» / «Il mio conto»; regalo e buoni stanno nel conto, con una striscia dorata sopra i premi finché c'è qualcosa da ritirare. Toccando una notifica si apre `c/#conto`.
 - **Macchine**: prima quelli che il cliente può già prendere, poi le fasce (2.500, 6.000, 9.000, 20.000, oltre); quelle vuote non si vedono. Come "prossimo premio" non si propone mai un premio per maggiorenni se ce n'è un altro.
 - **7 premi nuovi** (4 telefoni Redmi/Realme, monitor LG 27, PC portatile, iPhone 17 Pro Max). Sul tablet: Catalogo premi → "Aggiungi i premi nuovi". Un premio archiviato non ritorna. Punti e aspetto approvati dal proprietario il 30/12/2026.
 - **Per aggiungere un premio al catalogo pronto**: riga in `c/premi/lista.json`, foto quadrata in `c/premi/`, foto ritagliata in `c/vetrina/`, altezza in `RITAGLI` (`c/catalogo.js`), voce in `NUOVI` e numero in `PRONTI` (`src/app.js`). `tests/vetrina.mjs` controlla che le foto ci siano. Un premio aggiunto a mano dal tablet si vede lo stesso, con la sua foto in cornice.
 - **NON provato**: Samsung vero, telefoni veri dei clienti, servizio online vero.
+
+## v39 (30/12/2026): QR generico per iscriversi senza buono
+- **Cartello con un QR uguale per tutti** (`c/#iscriviti`): nome, email, notifiche e si vede subito il catalogo. Chi ha già il conto entra direttamente. Dalla pagina `c/` c'è anche "Non ho un conto: iscriviti".
+- **Regalo di benvenuto** (regola del proprietario): con un buono collegato vale subito; senza buono dalle 6 del mattino dopo (una serata che passa mezzanotte conta come un giorno solo). La regola vera è sul tablet (`#couponVerdict` in `src/core.js`, `dalGiornoDopo` in `src/link.js`) e usa la data d'iscrizione scritta dal servizio, non quella del telefono. La pagina del cliente dice la data e mostra il QR solo da quel momento.
+- **Il tablet conosce questi clienti solo quando mostrano il coupon** (`conosci` in `src/sync.js`): legge il profilo e crea la scheda. La prima volta serve Internet. Se poi il cliente riceve un buono a nome di una scheda già esistente, il conto passa a quella e la scheda vuota si archivia.
+- Nessuna regola di Firebase cambiata.
+- **Limite noto**: chi inventa email diverse può prendere il regalo più volte, dal giorno dopo.
+- **NON provato**: Samsung vero, telefoni veri, servizio online vero, cartello stampato.

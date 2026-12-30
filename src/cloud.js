@@ -49,7 +49,7 @@ export class CloudClient {
   #url(path) { return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(this.projectId)}/databases/(default)/documents/${path}`; }
   async set(path, doc) { await this.#call(this.#url(path), { method: "PATCH", headers: await this.#auth(), body: JSON.stringify({ fields: enc(doc).mapValue.fields }) }); }
   /** un solo documento (null se non esiste) */
-  async leggi(path) { try { const r = await this.#call(this.#url(path), { headers: await this.#auth() }); return dec({ mapValue: { fields: (await r.json()).fields || {} } }); } catch (e) { if (e.code === "altro" && /404/.test(e.message)) return null; throw e; } }
+  async leggi(path) { try { const j = await (await this.#call(this.#url(path), { headers: await this.#auth() })).json(); return { ...dec({ mapValue: { fields: j.fields || {} } }), creatoOnline: Date.parse(j.createTime) || 0 }; } catch (e) { if (e.code === "altro" && /404/.test(e.message)) return null; throw e; } }
   async delete(path) { try { await this.#call(this.#url(path), { method: "DELETE", headers: await this.#auth() }); } catch (e) { if (!(e.code === "altro" && /404/.test(e.message))) throw e; } }
   async list(collection) {
     const out = []; let tok = "";
@@ -71,5 +71,6 @@ export class MemCloud {
   async signIn() { this.#chk(); }
   async set(path, doc) { this.#chk(); this.writes++; this.docs.set(path, structuredClone(doc)); }
   async delete(path) { this.#chk(); this.docs.delete(path); }
+  async leggi(path) { this.#chk(); const d = this.docs.get(path); return d ? { creatoOnline: 0, ...structuredClone(d) } : null; }
   async list(col) { this.#chk(); return [...this.docs].filter(([p]) => p.startsWith(col + "/") && !p.slice(col.length + 1).includes("/")).map(([p, d]) => ({ id: p.slice(col.length + 1), ...structuredClone(d) })); }
 }

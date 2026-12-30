@@ -69,7 +69,7 @@ srvVeloce.on = true;
 }
 { // chi entra da "Ho già un conto" senza averlo (caso del 30/12): una sola email, poi la pagina dice cosa manca
   const srv = finto({ ...buono(), ...premi }), { ctx, p } = await pagina(srv); await p.goto(`${BASE}c/`); await p.fill("#e", "berto@example.it"); await p.click("button[type=submit]"); await p.waitForSelector("text=Controlla la tua email");
-  await p.goto(`${BASE}c/?oobCode=OOB&mode=signIn`); await p.waitForSelector("#n"); assert.equal(await p.locator("#e").count(), 0); await p.fill("#n", "Berto"); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Manca solo il buono"); assert.equal(srv.log.mail, 1); assert.ok(!srv.log.anonimi); assert.equal(campo(srv.docs.get("profili/u1"), "email"), "berto@example.it"); ok("entrato senza buono: niente seconda email, e la pagina dice di inquadrare il QR");
+  await p.goto(`${BASE}c/?oobCode=OOB&mode=signIn`); await p.waitForSelector("#n"); assert.equal(await p.locator("#e").count(), 0); await p.fill("#n", "Berto"); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Il tuo conto è pronto"); assert.equal(srv.log.mail, 1); assert.ok(!srv.log.anonimi); assert.equal(campo(srv.docs.get("profili/u1"), "email"), "berto@example.it"); ok("entrato senza buono: niente seconda email, e la pagina dice di inquadrare il QR");
   await p.goto("about:blank"); await p.goto(`${BASE}c/#b=${COD}`); await p.click("text=Collega al mio conto"); await p.waitForSelector("text=Iscrizione riuscita!"); assert.ok(srv.docs.has(`richieste/${K}`)); ok("poi inquadra il QR e il buono si collega"); assert.deepEqual(p.errs, []); await ctx.close();
 }
 { // notifiche: Consenti → notifica di benvenuto → regalo in cima al conto, senza aspettare email
@@ -87,6 +87,30 @@ srvVeloce.on = true;
   await p.waitForSelector(".qrc"); const c = await testo(p); assert.ok(c.indexOf("10 gettoni in regalo") > c.indexOf("100 punti") && c.indexOf("10 gettoni in regalo") < c.indexOf("I tuoi buoni")); assert.equal(srv.log.mail, 0); ok("dentro: QR dei 10 gettoni subito sotto i punti, nessuna email da aspettare");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.addScriptTag({ path: axePath }); const gravi = await p.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)); assert.deepEqual(gravi, []); ok("niente scorrimento orizzontale, accessibilità ok");
   assert.deepEqual(p.errs, []); await ctx.close();
+}
+{ // QR generico del cartello: ci si iscrive senza buono, il regalo si ritira dal giorno dopo; con un buono vale subito
+  const srv = finto({ ...buono(), ...premi, ...AVV, "coupon/benvenuto": F({ titolo: "10 gettoni in regalo", testo: "Mostra il QR in giostra", da: 1, a: 9_999_999_999_999, attivo: true }) }), { ctx, p } = await pagina(srv, 320);
+  await ctx.addInitScript(() => {
+    let sub = null, perm = "default"; window.__n = [];
+    const mk = () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/prova", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "A", auth: "B" } }; }, unsubscribe: async () => { sub = null; return true; } });
+    const reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = mk()) }, showNotification: async (x, o) => { window.__n.push({ x, ...o }); } };
+    window.PushManager = function () {}; window.Notification = { get permission() { return perm; }, requestPermission: async () => (perm = "granted") };
+    Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, getRegistration: async () => reg, addEventListener() {} } });
+  });
+  const largo = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), gg = (ts) => new Date(ts).toLocaleDateString("it-IT", { day: "numeric", month: "long" }), foto = (n) => (process.env.FOTO ? p.screenshot({ path: `${process.env.FOTO}/${n}.png`, fullPage: true }) : null);
+  const d = new Date(Date.now() - 6 * 3600000); d.setDate(d.getDate() + 1); const domani = gg(d);
+  await p.goto(`${BASE}c/`); await p.click("text=Non ho un conto: iscriviti"); await p.waitForSelector("text=Iscriviti e scopri tutto"); ok("dalla pagina senza buono ci si può iscrivere");
+  await p.goto("about:blank"); await p.goto(`${BASE}c/#iscriviti`); await p.waitForSelector("text=Scopri tutti i premi!"); let t = await testo(p); assert.match(t, /da domani/); assert.ok(t.includes(`dal ${domani}`)); assert.doesNotMatch(t, /punti|subito\*/); assert.ok(await largo()); await foto("generico-ingresso"); ok("QR generico: ingresso senza punti, dice da quando vale il regalo (" + domani + ")");
+  await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro"); assert.ok((await testo(p)).includes(`da ritirare dal ${domani}`)); assert.equal(srv.log.scritture.filter((x) => x.startsWith("richieste/")).length, 0); await foto("generico-notifiche");
+  await p.click("button:has-text('Attiva e prendi il regalo')"); await p.waitForSelector(`${qui}text=I tuoi coupon`); t = await testo(p); assert.ok(t.includes(`Torna a trovarci dal ${domani}`)); assert.match(t, /Il tuo conto è pronto/); assert.equal(await p.locator(".qrc").count(), 0); assert.ok(await largo()); const n = await p.evaluate(() => window.__n); assert.ok(n[0].body.includes(`dal ${domani}`)); await foto("generico-conto"); ok("notifiche attive: regalo promesso con la data, senza QR prima del tempo");
+  await p.addScriptTag({ path: axePath }); assert.deepEqual(await p.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)), []);
+  await p.click(".barra button >> nth=0"); t = await testo(p); assert.match(t, /Peluche/); assert.ok(t.includes(`Lo ritiri in giostra dal ${domani}`)); await foto("generico-premi"); ok("vede subito tutti i premi");
+  // il giorno dopo: compare il QR (la data d'iscrizione è quella del servizio, non quella del telefono)
+  srv.docs.get("profili/u1").createTime = new Date(Date.now() - 2 * 86400000).toISOString(); await p.goto("about:blank"); await p.goto(`${BASE}c/#conto`); await p.waitForSelector(".qrc"); assert.match(await testo(p), /Mostra questo QR in giostra/); ok("il giorno dopo compare il QR del regalo");
+  // stessa sera, ma con un buono: subito
+  srv.docs.get("profili/u1").createTime = new Date().toISOString(); await p.goto("about:blank"); await p.goto(`${BASE}c/#conto`); await p.waitForSelector(`${qui}text=Torna a trovarci`); assert.equal(await p.locator(".qrc").count(), 0);
+  await p.goto("about:blank"); await p.goto(`${BASE}c/#b=${COD}`); await p.click("text=Collega al mio conto"); await p.waitForSelector("text=Iscrizione riuscita!"); srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 })); await p.waitForFunction(() => !document.querySelector(".avvisi")); await conto(p); await p.waitForSelector(".qrc"); ok("appena collega un buono il QR del regalo compare subito");
+  await p.goto("about:blank"); await p.goto(`${BASE}c/#iscriviti`); await p.waitForSelector(`${qui}text=Peluche`); ok("chi ha già il conto e inquadra il cartello entra direttamente"); assert.deepEqual(p.errs, []); await ctx.close();
 }
 { // notifiche bloccate: la pagina spiega come sbloccarle e ricorda il regalo; dopo lo sblocco torna il tasto
   const srv = finto({ ...buono(), ...premi, ...AVV, "coupon/benvenuto": F({ titolo: "10 gettoni in regalo", testo: "Mostra il QR in giostra", da: 1, a: 9_999_999_999_999, attivo: true }) }), { ctx, p } = await pagina(srv);

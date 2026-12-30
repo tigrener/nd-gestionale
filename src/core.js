@@ -2,6 +2,7 @@
 // Nessuna grafica qui dentro: così si può testare. I dati stanno in un "archivio" (db.js).
 
 import { calcolaPunti, validaProposta, normalizzaNome } from "./assistente.js";
+import { dalGiornoDopo } from "./link.js";
 
 export const STORES = ["users", "customers", "riquadri", "vouchers", "ledger", "settings", "prizes", "movements"];
 export const BANDS = [["tutti", "Tutti", 0, Infinity], ["b1", "Fino a 5.000", 0, 5000], ["b2", "5.000 – 10.000", 5001, 10000], ["b3", "10.000 – 25.000", 10001, 25000], ["b4", "25.000 – 50.000", 25001, 50000], ["b5", "Oltre 50.000", 50001, Infinity]];
@@ -389,8 +390,11 @@ export class Gestionale {
       if (c.uid && c.uid !== uid) fail("Buono già collegato a un altro conto.");
       if (c.uid === uid) return c.id;
       const altro = t.all("customers").find((x) => x.uid === uid && x.id !== c.id);
-      if (altro) fail("Questo conto è già collegato a un altro cliente.");
-      Object.assign(c, { uid, email: String(email || "").trim(), consensoOfferte: !!consensoOfferte, iscritto: this.now() }); t.put("customers", c);
+      // scheda vuota, nata dal QR generico: il conto passa al cliente vero e la scheda vuota si archivia. Se ha buoni o punti non si tocca.
+      const vuota = altro?.daIscrizione && ![...t.all("vouchers"), ...t.all("riquadri")].some((x) => x.customerId === altro.id);
+      if (altro && !vuota) fail("Questo conto è già collegato a un altro cliente.");
+      Object.assign(c, { uid, email: String(email || "").trim(), consensoOfferte: !!consensoOfferte, ...(vuota ? { consensoOfferte: !!consensoOfferte || !!altro.consensoOfferte, consensoNotifiche: !!altro.consensoNotifiche } : {}), iscritto: this.now() }); t.put("customers", c);
+      if (vuota) { const x = { ...altro, nome: "Scheda unita", attivo: false }; for (const k of ["uid", "email", "consensoOfferte", "consensoNotifiche", "iscritto", "daIscrizione"]) delete x[k]; t.put("customers", x); }
       this.#log(t, { type: "iscritto_collegato", customerId: c.id, delta: 0, note: "Cliente iscritto online" });
       return c.id;
     });
@@ -405,6 +409,15 @@ export class Gestionale {
     if (nuovo) this.#log(t, { type: "iscritto_collegato", customerId: c.id, delta: 0, note: "Cliente iscritto online" }); // senza nome: lo storico resta anche dopo la cancellazione del conto
     this.#log(t, { type: "buono_collegato", customerId: c.id, voucherId: v.id, delta: 0, note: v.codice });
     return c.id;
+  }
+  /** cliente iscritto dal QR generico, senza buoni: la scheda nasce la prima volta che mostra un coupon in cassa. Se c'è già non cambia nulla. */
+  async addMember({ uid: iscritto, nome, email, consensoOfferte, consensoNotifiche, quando }) {
+    this.#need("base"); if (!iscritto) fail("Conto online non valido.");
+    return this.#tx((t) => {
+      const c = t.all("customers").find((x) => x.uid === iscritto); if (c) return c.id;
+      const n = { id: uid("c"), nome: String(nome || "").trim().slice(0, 80) || "Cliente iscritto", telefono: "", note: "", creato: this.now(), attivo: true, daIscrizione: true, uid: iscritto, email: String(email || "").trim(), consensoOfferte: !!consensoOfferte, consensoNotifiche: !!consensoNotifiche, iscritto: Math.min(Number(quando) || this.now(), this.now()) };
+      t.put("customers", n); this.#log(t, { type: "iscritto_collegato", customerId: n.id, delta: 0, note: "Cliente iscritto online" }); return n.id;
+    });
   }
   /** il cliente ha cambiato la scelta sulle offerte dal suo conto: aggiorna la scheda (non tocca i punti) */
   async setConsent(uid, on, notifiche = false) {
@@ -440,7 +453,7 @@ export class Gestionale {
       .map((c) => ({ id: c.id, titolo: c.titolo, testo: String(c.testo || ""), da: Number(c.da) || 0, a: Number(c.a) || 0, attivo: !!c.attivo }));
     await this.#tx((t) => { t.put("settings", { id: "coupons", list: ok }); });
   }
-  #couponVerdict(coupons, usi, customers, couponId, uid) {
+  #couponVerdict(coupons, usi, customers, vouchers, couponId, uid) {
     const c = coupons.find((x) => x.id === couponId); const now = this.now();
     if (!c) return { ok: false, motivo: "Coupon non riconosciuto: se è nuovo serve Internet per scaricarlo. Riprova tra poco." };
     const cli = uid ? customers.find((x) => x.uid === uid) : null;
@@ -448,8 +461,10 @@ export class Gestionale {
     if (!c.attivo) return { ok: false, motivo: "Coupon disattivato.", coupon: c, cliente: cli.nome };
     if (c.da && now < c.da) return { ok: false, motivo: `Il coupon non è ancora valido (parte il ${new Date(c.da).toLocaleDateString("it-IT")}).`, coupon: c, cliente: cli.nome };
     if (c.a && now > c.a) return { ok: false, motivo: "Coupon scaduto.", coupon: c, cliente: cli.nome };
-    if (!cli.consensoOfferte) return { ok: false, motivo: "Il cliente non ha accettato le offerte: il coupon non è valido.", coupon: c, cliente: cli.nome };
     if (couponId === "benvenuto" && !cli.consensoNotifiche) return { ok: false, motivo: "Il regalo è solo per chi ha attivato le notifiche sul telefono.", coupon: c, cliente: cli.nome };
+    if (!cli.consensoOfferte) return { ok: false, motivo: "Il cliente non ha accettato le offerte: il coupon non è valido.", coupon: c, cliente: cli.nome };
+    const senzaBuono = couponId === "benvenuto" && !vouchers.some((v) => v.customerId === cli.id) && dalGiornoDopo(cli.iscritto || now); // chi ha un buono lo usa subito, chi si è solo iscritto dal giorno dopo
+    if (senzaBuono && now < senzaBuono) return { ok: false, motivo: `Si è iscritto senza un buono: il regalo vale dal ${new Date(senzaBuono).toLocaleDateString("it-IT")}. Se collega un buono vale subito.`, coupon: c, cliente: cli.nome };
     const gia = usi.find((u) => u.couponId === couponId && u.uid === uid);
     if (gia) return { ok: false, motivo: `Coupon già usato il ${new Date(gia.ts).toLocaleString("it-IT")}.`, coupon: c, cliente: cli.nome };
     // il regalo di benvenuto è uno per persona: chi rifà il conto con la stessa email non lo riprende
@@ -461,14 +476,14 @@ export class Gestionale {
   checkCoupon(couponId, uid) {
     if (!this.user) fail("Devi prima entrare con il tuo PIN.");
     const usi = this.data.settings.find((x) => x.id === "couponUsati")?.usi || [];
-    return this.#couponVerdict(this.coupons, usi, this.data.customers, couponId, uid);
+    return this.#couponVerdict(this.coupons, usi, this.data.customers, this.data.vouchers, couponId, uid);
   }
   /** uso ATOMICO: un solo uso per cliente anche con due finestre aperte */
   async redeemCoupon(couponId, uid) {
     this.#need("base");
     return this.#tx((t) => {
       const lista = t.get("settings", "coupons")?.list || [], rec = t.get("settings", "couponUsati") || { id: "couponUsati", usi: [] };
-      const r = this.#couponVerdict(lista, rec.usi, t.all("customers"), couponId, uid); if (!r.ok) fail(r.motivo);
+      const r = this.#couponVerdict(lista, rec.usi, t.all("customers"), t.all("vouchers"), couponId, uid); if (!r.ok) fail(r.motivo);
       rec.usi = [...rec.usi, { couponId, uid, ts: this.now(), by: this.user.nome, cloud: false }]; t.put("settings", rec);
       this.#log(t, { type: "coupon_usato", delta: 0, note: `${r.coupon.titolo}` });
       return { coupon: r.coupon, cliente: r.cliente };

@@ -5,7 +5,7 @@ Questa guida serve per attivare il **conto cliente sul telefono**. Si fa **una v
 > Regola d'oro: **non incollare mai la password dell'operatore in chat.** Il nome del progetto e la "chiave pubblica" (apiKey) invece si possono mandare: non sono segreti.
 
 ## Come funziona (in breve)
-- Sul buono c'è un QR: il cliente lo inquadra, si iscrive (nome + email) e vede punti, buoni e premi.
+- Sul buono c'è un QR: il cliente lo inquadra, si iscrive (nome + email) e vede punti, buoni e premi. Chi non ha un buono si iscrive dal QR del cartello.
 - **Solo l'iPad modifica i punti.** Il cliente può soltanto guardare. Lo garantiscono le regole in `firebase/firestore.rules` (provate con l'emulatore: `node scripts/regole.mjs`).
 - Se manca Internet in giostra, **il gestionale funziona uguale**. Ai clienti restano i dati dell'ultimo aggiornamento.
 

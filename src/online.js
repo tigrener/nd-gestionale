@@ -26,6 +26,8 @@ export class Online {
     try { this.onUpdate?.(); } catch { /* la schermata non deve mai bloccare la sync */ }
     return st;
   }
+  /** cliente mai visto su questo dispositivo che mostra un coupon: provo a riconoscerlo dal suo conto online (gli errori non fermano la scansione) */
+  async conosci(uid) { try { this.engine ||= new SyncEngine({ g: this.g, cloud: this.makeCloud(this.cfg) }); return await this.engine.conosci(uid); } catch { return false; } }
   start(onUpdate) {
     this.onUpdate = onUpdate; clearInterval(this.timer);
     const giro = () => { if (this.configured && navigator.onLine !== false) this.sync().catch(() => {}); };

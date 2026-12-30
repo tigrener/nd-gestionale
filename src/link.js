@@ -13,3 +13,6 @@ export function parseCoupon(text) {
   const m = String(text || "").trim().match(/#k=([^.&\s]+)\.([^&\s]+)/); if (!m) return null;
   try { return { couponId: decodeURIComponent(m[1]), uid: decodeURIComponent(m[2]) }; } catch { return null; }
 }
+
+/** da quando vale il regalo per chi si è iscritto senza un buono: dalle 6 del mattino dopo (una serata che passa mezzanotte conta come un giorno solo) */
+export function dalGiornoDopo(ts) { const d = new Date(ts - 6 * 3600000); d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); return d.getTime(); }
