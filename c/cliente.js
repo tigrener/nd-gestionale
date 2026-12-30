@@ -356,7 +356,11 @@ async function cardNotifiche(prof, imp) {
     const s = sess(); biscotto(encodeURIComponent(JSON.stringify({ uid: s.uid, email: s.email, r: s.refreshToken })), 600); // 10 minuti: l'icona sulla Home si apre già con il conto
     return card(...invito, h("p", {}, "Su iPhone servono tre passi:"), h("ol", {}, h("li", {}, /CriOS/.test(navigator.userAgent) ? "Tocca il pulsante Condividi di Chrome (il quadrato con la freccia), in alto accanto all'indirizzo." : "Tocca il pulsante Condividi (il quadrato con la freccia). Se non lo vedi, tocca prima i tre puntini."), h("li", {}, "Scegli «Aggiungi alla schermata Home»."), h("li", {}, "Apri la nuova icona e tocca «Attiva le notifiche».")));
   }
-  if (Notification.permission === "denied") return card(h("p", { class: "mut" }, "Le notifiche sono bloccate su questo telefono. Per riceverle, permettile nelle impostazioni del telefono."));
+  if (Notification.permission === "denied") { // chi ha toccato «Blocca» non può più rispondere dalla pagina: gli spiego dove sbloccarle
+    const passi = IPHONE() ? ["Apri le Impostazioni del telefono e tocca «Notifiche».", "Scegli «Night and Day» e accendi «Consenti notifiche».", "Torna qui e tocca «Le ho sbloccate»."]
+      : ["In alto, a sinistra dell'indirizzo, tocca il simbolo con le due lineette (o il lucchetto).", "Tocca «Autorizzazioni», poi «Notifiche», e accendile.", "Torna qui e tocca «Le ho sbloccate»."];
+    return card(...invito, h("p", {}, "Su questo telefono sono bloccate. Per sbloccarle:"), h("ol", {}, ...passi.map((t) => h("li", {}, t))), IPHONE() ? "" : h("p", { class: "mut" }, "Non le trovi? Impostazioni del telefono, App, il tuo browser, Notifiche."), h("button", { onclick: () => location.replace(location.pathname) }, "Le ho sbloccate"));
+  }
   const sub = Notification.permission === "granted" && prof.consensoNotifiche ? await iscrizione().catch(() => null) : null;
   if (sub) {
     try { await salvaTelefono(sub); } catch { /* riprova alla prossima apertura */ }

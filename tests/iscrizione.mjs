@@ -87,4 +87,18 @@ srvVeloce.on = true;
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.addScriptTag({ path: axePath }); const gravi = await p.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)); assert.deepEqual(gravi, []); ok("niente scorrimento orizzontale, accessibilità ok");
   assert.deepEqual(p.errs, []); await ctx.close();
 }
+{ // notifiche bloccate: la pagina spiega come sbloccarle e ricorda il regalo; dopo lo sblocco torna il tasto
+  const srv = finto({ ...buono(), ...premi, ...AVV, "coupon/benvenuto": F({ titolo: "10 gettoni in regalo", testo: "Mostra il QR in giostra", da: 1, a: 9_999_999_999_999, attivo: true }) }), { ctx, p } = await pagina(srv);
+  await ctx.addInitScript(() => {
+    const reg = { pushManager: { getSubscription: async () => null }, showNotification: async () => {} };
+    window.PushManager = function () {}; window.Notification = { get permission() { return localStorage.getItem("__perm") || "default"; }, requestPermission: async () => { localStorage.setItem("__perm", "denied"); return "denied"; } };
+    Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, getRegistration: async () => reg, addEventListener() {} } });
+  });
+  await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro!");
+  srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 }));
+  await p.click("button:has-text('Attiva le notifiche')"); await p.waitForSelector("text=Su questo telefono sono bloccate"); const c = await testo(p); assert.match(c, /10 gettoni in regalo se attivi le notifiche/); assert.match(c, /Autorizzazioni/); assert.equal(await p.locator(".qrc").count(), 0); ok("tocca Blocca: vede come sbloccarle e che il regalo lo aspetta");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.evaluate(() => localStorage.setItem("__perm", "default")); await p.click("button:has-text('Le ho sbloccate')"); await p.waitForSelector("button:has-text('Attiva le notifiche')", { timeout: 9000 }); assert.match(await testo(p), /Ciao Marco/); ok("dopo lo sblocco torna sul conto, con il tasto Attiva le notifiche");
+  assert.deepEqual(p.errs, []); await ctx.close();
+}
 await b.close(); console.log("\nISCRIZIONE OK");
