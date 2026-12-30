@@ -67,6 +67,16 @@ test("regalo: vale sull'iPad al primo giro dopo che il cliente ha accettato, e u
   await cloud.set("consensi/u1", { on: true, notifiche: true, ts: 5 }); await s.run(); assert.equal(g.checkCoupon("benvenuto", "u1").ok, true); assert.ok(!cloud.docs.has("consensi/u1"));
   await g.redeemCoupon("benvenuto", "u1"); await cloud.set("consensi/u1", { on: false, notifiche: false, ts: 6 }); await s.run(); await cloud.set("consensi/u1", { on: true, notifiche: true, ts: 7 }); await s.run(); assert.match(g.checkCoupon("benvenuto", "u1").motivo, /già usato/i); // togliersi e riaccettare non dà un secondo regalo
 });
+test("regalo subito: l'attivazione delle notifiche si vede in pochi secondi, senza aspettare il giro lungo", async () => {
+  const { cloud, s } = await ipad(); assert.equal(await s.novita(), false); await cloud.set("consensi/sconosciuto", { on: true, notifiche: true, ts: 1 }); assert.equal(await s.novita(), false);
+  await cloud.set("consensi/u1", { on: true, notifiche: true, ts: 5 }); assert.equal(await s.novita(), true); await s.run(); assert.equal(await s.novita(), false);
+});
+test("regalo: uno per email, anche rifacendo il conto con un altro buono", async () => {
+  const { g, s } = await ipad(), { voucherKey } = await import("../src/mirror.js"); await s.run(); await g.setConsent("u1", true, true); await g.redeemCoupon("benvenuto", "u1");
+  const lega = async (uid, email) => { const vid = await g.issueVoucher(await g.addRiquadro({ customerId: null, punti: 100, fish: 0 })); await g.linkMember({ uid, nome: "X", email, consensoOfferte: false, voucherKey: await voucherKey(g.data.vouchers.find((x) => x.id === vid).codice) }); await g.setConsent(uid, true, true); };
+  await lega("u2", " M@Example.it "); assert.match(g.checkCoupon("benvenuto", "u2").motivo, /già ritirato con questa email/); await assert.rejects(g.redeemCoupon("benvenuto", "u2"));
+  await lega("u3", "altra@example.it"); assert.equal(g.checkCoupon("benvenuto", "u3").ok, true); await lega("u4", ""); await lega("u5", ""); await g.redeemCoupon("benvenuto", "u4"); assert.equal(g.checkCoupon("benvenuto", "u5").ok, true); // senza email non si confronta
+});
 test("sync: solo notifiche accettate = offerte accettate (rilettura dei profili)", async () => { const { g, cloud, s } = await ipad(); await cloud.set("profili/u1", P("u1", "m@example.it", false, true)); s.forza(); await s.run(); assert.equal(g.checkCoupon("benvenuto", "u1").ok, true); });
 test("sync: regole online non ancora aggiornate → il resto continua a funzionare", async () => { const { cloud, s } = await ipad(), l = cloud.list.bind(cloud); cloud.list = async (col) => { if (col === "consensi" || col === "dispositivi") throw new CloudError("permesso"); return l(col); }; assert.equal((await s.run()).errore, null); });
 test("cancellazione del conto: spariscono anche i telefoni di quel cliente", async () => { const { g, cl, cloud, s } = await ipad(); await cloud.set("dispositivi/u1_1", { uid: "u1" }); await cloud.set("dispositivi/u2_1", { uid: "u2" }); await g.forgetMember(cl); await s.run(); assert.ok(!cloud.docs.has("dispositivi/u1_1")); assert.ok(cloud.docs.has("dispositivi/u2_1")); });

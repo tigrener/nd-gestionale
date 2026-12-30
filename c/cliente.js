@@ -17,7 +17,7 @@ const ora = (ts) => new Date(ts).toLocaleString("it-IT", { dateStyle: "short", t
 const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 export async function voucherKey(codice) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm(codice))); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
-class Errore extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+class Errore extends Error { constructor(code, motivo = "") { super(motivo); this.code = code; this.motivo = motivo; } }
 const MSG = { rete: "Non c'è connessione a Internet. Riprova tra poco.", quota: "Il servizio è momentaneamente non disponibile. Riprova più tardi.", permesso: "Non hai il permesso di vedere questa pagina. Prova a entrare di nuovo.", altro: "Qualcosa non ha funzionato. Riprova tra poco." };
 const msg = (e) => MSG[e?.code] || MSG.altro;
 
@@ -37,7 +37,8 @@ async function call(url, init = {}) {
   if (r.ok) return r;
   if (r.status === 429) throw new Errore("quota");
   if (r.status === 401 || r.status === 403) throw new Errore("permesso");
-  throw new Errore(r.status === 404 ? "nontrovato" : r.status === 409 ? "esiste" : "altro");
+  const motivo = String((await r.json().catch(() => null))?.error?.message || "").split(" ")[0]; // es. ADMIN_ONLY_OPERATION, EMAIL_EXISTS
+  throw new Errore(r.status === 404 ? "nontrovato" : r.status === 409 ? "esiste" : /QUOTA|TOO_MANY/.test(motivo) ? "quota" : "altro", motivo);
 }
 
 // ---------- sessione (solo nel telefono del cliente) ----------
@@ -61,7 +62,7 @@ async function delDoc(path) { await call(`${FS()}/${path}`, { method: "DELETE", 
 const STATO = { disponibile: ["Valido", "v"], utilizzato: ["Già utilizzato", "u"], annullato: ["Annullato", "x"], scaduto: ["Scaduto", "x"] };
 const DISP = { disponibile: "Disponibile", ultimi: "Ultimi pezzi", esaurito: "Esaurito" };
 const tag = (st) => { const [t, c] = STATO[st] || [st, ""]; return h("span", { class: "tag " + c }, t); };
-function riparti() { setSess(null); for (const k of ["nd_c_pend", "nd_c_key", "nd_c_key_ts"]) LS.removeItem(k); location.href = location.pathname + location.hash; }
+function riparti() { setSess(null); for (const k of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_salva"]) LS.removeItem(k); location.href = location.pathname + location.hash; }
 // errore normale: messaggio. Errore di permesso: spesso l'accesso salvato non vale più (conto cancellato): serve un modo per ripartire
 const errBox = (e) => (e?.code === "permesso" ? h("div", {}, h("div", { class: "err", role: "alert" }, msg(e)), h("button", { class: "sec", onclick: riparti }, "Esci e riprova")) : h("div", { class: "err", role: "alert" }, msg(e)));
 
@@ -84,7 +85,83 @@ async function vBuono(code) {
   show(...kids);
 }
 
-function vIscrizione(key, nome = "", email = "") {
+/** iscrizione veloce: nome, email (obbligatoria) e si è dentro, senza aspettare messaggi. L'email si conferma dopo; subito dopo c'è il passo delle notifiche */
+function vIscrizione(key, nome = "") {
+  const sicura = sess()?.email || ""; // chi arriva dal link dell'email l'ha già confermata: non la richiedo
+  const f = h("form", { class: "card", novalidate: "" }, h("h1", {}, "Iscriviti"),
+    h("label", { for: "n" }, "Il tuo nome"), h("input", { id: "n", type: "text", autocomplete: "name", value: nome }),
+    ...(sicura ? [] : [h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email" })]),
+    h("label", { class: "chk" }, h("input", { id: "c1", type: "checkbox" }), h("span", {}, "Accetto di creare il mio conto e che i miei dati (nome ed email) siano trattati come spiegato nell'", h("a", { href: "privacy.html" }, "informativa"), ". (Obbligatorio)")),
+    h("label", { class: "chk" }, h("input", { id: "c2", type: "checkbox" }), h("span", {}, "Voglio ricevere via email offerte e coupon. (Facoltativo)")),
+    h("div", { id: "m" }), h("button", { type: "submit" }, "Entra nel mio conto"));
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const m = f.querySelector("#m"), n = f.querySelector("#n").value.trim().slice(0, 80), tasto = f.querySelector("button[type=submit]");
+    const bad = (x) => m.replaceChildren(h("div", { class: "err", role: "alert" }, x));
+    const email = sicura || f.querySelector("#e").value.trim(), offerte = f.querySelector("#c2").checked;
+    if (!n) return bad("Scrivi il tuo nome."); if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 120) return bad("Controlla l'email: sembra incompleta.");
+    if (!f.querySelector("#c1").checked) return bad("Per creare il conto serve la spunta obbligatoria.");
+    if (tasto.disabled) return; tasto.disabled = true; m.replaceChildren(h("p", {}, "Creo il tuo conto…"));
+    try {
+      if (!sess() && !(await contoVeloce())) return vIscrizioneEmail(key, n, email);
+      const s = sess(), prof = { nome: n, email, consensoConto: true, consensoOfferte: !!sicura && offerte, ts: Date.now() }; // le offerte partono solo verso email confermate
+      await putDoc(`profili/${s.uid}`, prof); if (key) await collega(key, prof, true);
+      if (offerte && !sicura) await chiediConferma(email, true).catch(() => {}); // se oggi le email sono finite si conferma dopo, dal conto
+      vNotifiche(prof);
+    } catch (e) { tasto.disabled = false; m.replaceChildren(errBox(e)); }
+  });
+  show(f);
+}
+/** passo subito dopo l'iscrizione: le notifiche. Chi non può o non vuole va al suo conto (il consenso deve restare libero) */
+async function vNotifiche(prof) {
+  show(h("p", {}, "Un attimo…"));
+  const imp = await getDoc("impostazioni/avvisi", false).catch(() => null), chiuse = "Notification" in window && Notification.permission === "denied";
+  const card = chiuse ? null : await cardNotifiche(prof, imp).catch(() => null); if (!card) return vConto();
+  show(h("div", { class: "card" }, h("h1", {}, "Sei dentro!"), h("p", {}, "Ultimo passo: attiva le notifiche, così sai subito quando ci sono offerte e coupon.")), card, h("button", { class: "sec", onclick: () => vConto() }, "Non ora, vai al conto"));
+}
+async function chiediConferma(email, offerte) { await inviaLink(email, "", true); LS.setItem("nd_c_salva", JSON.stringify({ email, offerte })); }
+/** crea il conto senza aspettare l'email. false = in Firebase l'accesso anonimo è spento: si passa all'iscrizione con l'email */
+async function contoVeloce() {
+  try {
+    const r = await call(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${KEY()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ returnSecureToken: true }) });
+    const j = await r.json(); setSess({ uid: j.localId, email: "", idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (Number(j.expiresIn || 3600) - 60) * 1000 }); return true;
+  } catch (e) { if (/ADMIN_ONLY_OPERATION|OPERATION_NOT_ALLOWED/.test(e.motivo)) return false; throw e; }
+}
+/** conferma l'email del conto veloce: stesso conto, stessi punti, ma si può ritrovare da un altro telefono */
+function vSalva(prof, perOfferte = false) {
+  const f = h("form", { class: "card", novalidate: "" }, h("h1", {}, perOfferte ? "Offerte via email" : "Conferma la tua email"),
+    h("p", {}, perOfferte ? "Per mandarti coupon e offerte dobbiamo confermare la tua email. Puoi cambiare idea in ogni momento." : "Controlla che sia giusta: se cambi telefono, con questa ritrovi i tuoi punti."),
+    h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email", value: prof?.email || "" }),
+    perOfferte ? "" : h("label", { class: "chk" }, h("input", { id: "c2", type: "checkbox" }), h("span", {}, "Voglio ricevere via email offerte e coupon. (Facoltativo)")),
+    h("div", { id: "m" }), h("button", { type: "submit" }, "Invia il link di conferma"));
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const m = f.querySelector("#m"), e = f.querySelector("#e").value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(e)) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Controlla l'email: sembra incompleta."));
+    try {
+      await chiediConferma(e, perOfferte || f.querySelector("#c2").checked);
+      show(h("div", { class: "card" }, h("h1", {}, "Controlla la tua email"), h("p", {}, `Ti abbiamo scritto a ${e}. Apri il messaggio su questo telefono e tocca il link: il conto è salvo.`), h("p", { class: "mut" }, "Non lo vedi? Guarda anche in Spam o Posta indesiderata.")),
+        h("div", { class: "card" }, incollaLink("Il link si apre da un'altra parte?")), h("button", { class: "sec", onclick: () => vConto() }, "Torna al mio conto"));
+    } catch (er) { m.replaceChildren(er?.code === "quota" ? h("div", { class: "err", role: "alert" }, "Per oggi abbiamo finito le email: riprova domani. Intanto il tuo conto funziona lo stesso.") : errBox(er)); }
+  });
+  show(f, h("button", { class: "sec", onclick: () => vConto() }, "Non ora"));
+}
+/** ritorno dal link di "Conferma la tua email" */
+async function salvaConto(oob) {
+  const s = sess(), d = json(LS.getItem("nd_c_salva")); history.replaceState(null, "", location.pathname);
+  if (s?.email) return vConto(); // già fatto (link toccato due volte)
+  if (!s || !d) return show(h("div", { class: "card" }, h("h1", {}, "Apri il link dove hai il conto"), h("p", {}, "Questo è un altro telefono o un altro browser: qui il tuo conto non c'è."), h("p", {}, "Torna alla pagina del tuo conto. Nell'email tieni premuto il link, scegli Copia e incollalo lì.")), ...(s ? [h("button", { onclick: () => vConto() }, "Vai al conto")] : []));
+  show(h("p", {}, "Salvo il tuo conto…"));
+  const indietro = h("button", { onclick: () => vConto() }, "Torna al mio conto");
+  try {
+    const r = await call(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithEmailLink?key=${KEY()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: d.email, oobCode: oob, idToken: await token() }) });
+    const j = await r.json(); if (j.localId !== s.uid) throw new Errore("altro", "EMAIL_EXISTS"); // mai passare a un altro conto senza dirlo
+    setSess({ uid: j.localId, email: d.email, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (Number(j.expiresIn || 3600) - 60) * 1000 });
+  } catch (e) { return show(h("div", { class: "err", role: "alert" }, /EMAIL_EXISTS|CREDENTIAL|FEDERATED/.test(e.motivo) ? "Questa email ha già un altro conto. Usa un'altra email, oppure chiedi aiuto in giostra." : e.motivo ? "Il link è scaduto o già usato. Chiedine uno nuovo." : msg(e)), indietro); }
+  LS.setItem("nd_c_email", d.email);
+  try { const p = await getDoc(`profili/${s.uid}`); await salvaScelte({ ...p, email: d.email }, !!(d.offerte || p.consensoOfferte), !!p.consensoNotifiche); LS.removeItem("nd_c_salva"); vConto(); }
+  catch (e) { show(errBox(e), indietro); }
+}
+/** strada di riserva, con l'email da confermare subito */
+function vIscrizioneEmail(key, nome = "", email = "") {
   const f = h("form", { class: "card", novalidate: "" }, h("h1", {}, "Iscriviti"),
     h("label", { for: "n" }, "Il tuo nome"), h("input", { id: "n", type: "text", autocomplete: "name", value: nome }),
     h("label", { for: "e" }, "La tua email"), h("input", { id: "e", type: "email", autocomplete: "email", inputmode: "email", value: email }),
@@ -112,14 +189,14 @@ function vEntra() {
   show(f);
 }
 /** dall'icona sulla Home il link dell'email si aprirebbe in Safari: qui si può incollare */
-function incollaLink() {
+function incollaLink(titolo = "Hai già ricevuto l'email?") {
   const i = h("input", { id: "l", type: "text", autocapitalize: "off", autocomplete: "off" }), m = h("div", {});
-  return h("div", {}, h("label", { for: "l" }, "Hai già ricevuto l'email?"), h("p", { class: "mut" }, "Tieni premuto il link nell'email, scegli Copia e incollalo qui."), i, m,
+  return h("div", {}, h("label", { for: "l" }, titolo), h("p", { class: "mut" }, "Tieni premuto il link nell'email, scegli Copia e incollalo qui."), i, m,
     h("button", { type: "button", class: "sec", onclick: () => { let q = null; try { q = new URL(i.value.trim()).searchParams; if (!q.get("oobCode") && q.get("link")) q = new URL(q.get("link")).searchParams; } catch { /* non è un link */ }
-      if (!q?.get("oobCode")) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Questo non sembra il link dell'email.")); rientro(q.get("oobCode"), ""); } }, "Entra con il link"));
+      if (!q?.get("oobCode")) return m.replaceChildren(h("div", { class: "err", role: "alert" }, "Questo non sembra il link dell'email.")); if (sess()) return salvaConto(q.get("oobCode")); rientro(q.get("oobCode"), ""); } }, sess() ? "Salva con il link" : "Entra con il link"));
 }
-async function inviaLink(email, key) {
-  const url = location.origin + location.pathname + (key ? `?b=${key}` : "");
+async function inviaLink(email, key, salva = false) {
+  const url = location.origin + location.pathname + (salva ? "?s=1" : key ? `?b=${key}` : "");
   await call(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${KEY()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestType: "EMAIL_SIGNIN", email, continueUrl: url, canHandleCodeInApp: true }) });
 }
 
@@ -140,7 +217,7 @@ async function rientro(oob, key) {
   try {
     const prof = await getDoc(`profili/${s.uid}`);
     if (!prof) {
-      if (!pend) return vIscrizione(key || "", "", email);
+      if (!pend) return vIscrizione(key || ""); // email già confermata: basta il nome, niente seconda email
       await putDoc(`profili/${s.uid}`, { nome: pend.nome, email: pend.email, consensoConto: true, consensoOfferte: pend.consensoOfferte, ts: Date.now() });
     }
     const k = pend?.key || key; if (k) await collega(k, pend || prof, true);
@@ -186,6 +263,7 @@ async function vConto() {
     const b = ultimo && !rif ? await getDoc(`buoni/${ultimo}`, false).catch(() => null) : null; if (ultimo && !rif) inArrivo = ultimo;
     k.push(rif ? cardRifiuto(rif, ultimo)
       : b?.stato === "disponibile" ? h("div", { class: "card" }, h("h1", {}, "Iscrizione riuscita!"), h("div", { class: "punti" }, `${fmt(b.punti)} punti`), h("p", {}, "Sono nel tuo buono. Lo stiamo collegando al conto: questa pagina si aggiorna da sola. Intanto tieni il tagliandino."), h("button", { onclick: () => vConto() }, "Aggiorna"))
+      : !ultimo ? h("div", { class: "card" }, h("h1", {}, "Manca solo il buono"), h("p", {}, "Il tuo conto è pronto. Inquadra con la fotocamera il QR del tuo buono e tocca «Collega al mio conto»: i punti arrivano in pochi secondi."), h("button", { class: "sec", onclick: () => vConto() }, "Aggiorna"))
       : h("div", { class: "card" }, h("h1", {}, "Quasi fatto!"), h("p", {}, "Il tuo conto è creato. I punti compariranno qui appena la giostra li aggiorna."), h("button", { onclick: () => vConto() }, "Aggiorna")));
   } else {
     // buono appena collegato ma non ancora elaborato dall'iPad: il cliente deve sapere che sta arrivando (o perché no)
@@ -202,10 +280,13 @@ async function vConto() {
     k.push(h("div", { class: "card" }, h("p", { class: "mut" }, `Ciao ${m.nome}`), h("div", { class: "punti" }, `${fmt(m.punti + neiBuoni)} punti`), spiega ? h("p", {}, spiega) : "", h("p", { class: "mut" }, `Ultimo aggiornamento dei punti: ${ora(m.aggiornato)}`)));
     k.push(h("div", { class: "card" }, h("h2", {}, "I tuoi buoni"), ...(m.buoni?.length ? m.buoni.map((b) => h("div", { class: "riga" }, h("span", {}, `${fmt(b.punti)} punti · ${ora(b.emesso)}`), tag(b.stato))) : [h("p", { class: "mut" }, "Non hai ancora buoni.")])));
   }
-  if (m && prof) { const due = [await cardNotifiche(prof, imp), await cardOfferte(s.uid, prof)].filter(Boolean); k.push(...(prof.consensoNotifiche ? due.reverse() : due)); } // prima l'invito alle notifiche; poi, quando sono attive, prima i coupon
+  const conferma = prof && !s.email && h("div", { class: "card" }, h("h2", {}, "Conferma la tua email"), h("p", {}, "Finché non la confermi, se cambi telefono o cancelli i dati del browser perdi il conto."), h("button", { class: "sec", onclick: () => vSalva(prof) }, "Conferma la mia email"));
+  if (m && prof) { const due = [await cardNotifiche(prof, imp), await cardOfferte(s.uid, prof)].filter(Boolean); if (prof.consensoNotifiche) k.splice(-1, 0, ...due.reverse()); else k.push(...due); } // prima l'invito alle notifiche; quando sono attive coupon e regalo salgono subito sotto i punti
+  if (conferma) k.push(conferma);
   const prem = cat.sort((a, b) => a.punti - b.punti || a.nome.localeCompare(b.nome));
   k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"), ...(prem.length ? prem.map((p) => h("div", { class: "riga" }, h("span", {}, p.nome, h("br"), h("span", { class: "mut" }, `${fmt(p.punti)} punti`)), h("span", { class: "tag " + (p.disp === "esaurito" ? "x" : p.disp === "ultimi" ? "u" : "v") }, DISP[p.disp] || ""))) : [h("p", { class: "mut" }, "Il catalogo arriverà presto.")]), h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
-  k.push(h("button", { class: "sec", onclick: () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_rif"]) LS.removeItem(x); vEntra(); } }, "Esci"));
+  const esci = () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_rif", "nd_c_salva"]) LS.removeItem(x); vEntra(); };
+  k.push(h("button", { class: "sec", onclick: () => (s.email ? esci() : show(h("div", { class: "card" }, h("h1", {}, "Uscire dal conto?"), h("p", {}, "Non hai ancora confermato l'email: se esci non puoi più rientrare. I buoni di carta restano validi."), h("button", { onclick: () => vSalva(prof) }, "Conferma la mia email"), h("button", { class: "bad", onclick: esci }, "Esci lo stesso"), h("button", { class: "sec", onclick: () => vConto() }, "Torna al mio conto")))) }, "Esci"));
   k.push(h("button", { class: "bad", onclick: () => cancella() }, "Cancella il mio conto"));
   show(...k); if (inArrivo) aspetta(inArrivo);
 }
@@ -221,6 +302,7 @@ async function salvaScelte(prof, email, notifiche) {
   try { await putDoc(`consensi/${s.uid}`, { on: email || notifiche, notifiche, ts }); } catch { /* l'iPad lo scopre comunque rileggendo i profili */ }
 }
 async function setOfferte(prof, on) {
+  if (on && !sess()?.email) return vSalva(prof, true); // solo verso email confermate
   try { if (!on) await togliTelefono(); await salvaScelte(prof, on, on && !!prof.consensoNotifiche); vConto(); }
   catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
 }
@@ -256,7 +338,11 @@ async function attivaNotifiche(prof, imp) {
     await navigator.serviceWorker.register("sw.js", { scope: "./" }); const r = await navigator.serviceWorker.ready;
     const vecchia = await r.pushManager.getSubscription(); if (vecchia) await vecchia.unsubscribe();
     LS.removeItem("nd_c_tel"); await salvaTelefono(await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deb64u(imp.chiave) }));
-    await salvaScelte(prof, !!prof.consensoOfferte, true); vConto();
+    await salvaScelte(prof, !!prof.consensoOfferte, true);
+    // benvenuto: la notifica parte dal telefono stesso, quindi arriva subito e fa vedere che funzionano; toccandola si apre il conto
+    try { const regalo = imp.regalo && !(await getDoc(`usi/benvenuto_${sess().uid}`).catch(() => null));
+    await r.showNotification(regalo ? `${imp.regalo} in regalo per te!` : "Sei dentro!", { body: regalo ? "Tocca qui e mostra il QR in giostra per ritirarli." : "Ti avvisiamo qui quando c'è un'offerta.", icon: "icona-180.png", badge: "distintivo.png", tag: "benvenuto" }); } catch { /* il conto si apre lo stesso */ }
+    vConto();
   } catch (e) { show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
 }
 async function cardNotifiche(prof, imp) {
@@ -280,7 +366,7 @@ async function eliminaAccesso() { await call(`https://identitytoolkit.googleapis
 function cancella() {
   show(h("div", { class: "card" }, h("h1", {}, "Cancellare il conto?"), h("p", {}, "Cancelliamo il tuo nome, la tua email e i tuoi consensi. Il tuo storico nella giostra resta senza i tuoi dati personali."),
     h("button", { class: "bad", onclick: async () => { const s = sess(); try { await togliTelefono().catch(() => {}); await createDoc("cancellazioni", s.uid, { uid: s.uid, ts: Date.now() }); await delDoc(`profili/${s.uid}`); } catch (e) { if (e.code !== "esiste") return show(errBox(e), h("button", { onclick: () => vConto() }, "Indietro")); }
-      try { await eliminaAccesso(); } catch { /* i dati sono già cancellati: l'accesso resta da togliere a mano dalla console (vedi docs/PRIVACY-PER-CONSULENTE.md) */ } setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_email"]) LS.removeItem(x); show(h("div", { class: "ok" }, "Fatto: abbiamo preso in carico la cancellazione del tuo conto.")); } }, "Sì, cancella"),
+      try { await eliminaAccesso(); } catch { /* i dati sono già cancellati: l'accesso resta da togliere a mano dalla console (vedi docs/PRIVACY-PER-CONSULENTE.md) */ } setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_email", "nd_c_salva"]) LS.removeItem(x); show(h("div", { class: "ok" }, "Fatto: abbiamo preso in carico la cancellazione del tuo conto.")); } }, "Sì, cancella"),
     h("button", { class: "sec", onclick: () => vConto() }, "No, torna indietro")));
 }
 
@@ -291,6 +377,7 @@ function cancella() {
   if (passa && APERTA()) { const d = json(decodeURIComponent(passa[1])); if (d?.r && !sess()) { setSess({ uid: d.uid, email: d.email, idToken: "", refreshToken: d.r, exp: 0 }); LS.setItem("nd_c_email", d.email); } biscotto("", 0); }
   navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "aggiorna" && sess()) vConto(); });
   const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
+  if (q.get("oobCode") && q.get("s")) return salvaConto(q.get("oobCode"));
   if (q.get("oobCode")) return rientro(q.get("oobCode"), q.get("b") || "");
   if (hash.get("b")) return vBuono(decodeURIComponent(hash.get("b")));
   return sess() ? vConto() : vEntra();

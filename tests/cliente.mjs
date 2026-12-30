@@ -10,6 +10,7 @@ const F = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) =>
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS" };
 const b = await engine.launch();
 
+const srvVeloce = { on: false, occupata: false, quota: false }; // on = accesso anonimo acceso in Firebase
 function finto(seed = {}) {
   const docs = new Map(Object.entries(seed)), log = { mail: 0, scritture: [] }; let modo = "ok";
   const handler = async (route) => {
@@ -18,7 +19,9 @@ function finto(seed = {}) {
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     if (modo === "403" && !u.host.startsWith("identitytoolkit")) return j({ error: { status: "PERMISSION_DENIED" } }, 403);
     if (modo === "429") return j({ error: { status: "RESOURCE_EXHAUSTED" } }, 429);
-    if (u.host.startsWith("identitytoolkit")) { if (u.pathname.includes("sendOobCode")) { log.mail++; return j({ email: "x" }); } if (u.pathname.includes("accounts:delete")) { log.eliminato = (log.eliminato || 0) + 1; return j({}); } return j({ localId: "u1", idToken: "T", refreshToken: "R", expiresIn: "3600", email: JSON.parse(body).email }); }
+    if (u.host.startsWith("identitytoolkit")) { if (u.pathname.includes("sendOobCode")) { if (srvVeloce.quota) return j({ error: { message: "QUOTA_EXCEEDED : Exceeded daily quota for email sign-in." } }, 400); log.mail++; log.ultima = JSON.parse(body); return j({ email: "x" }); } if (u.pathname.includes("accounts:signUp")) { if (!srvVeloce.on) return j({ error: { message: "ADMIN_ONLY_OPERATION" } }, 400); log.anonimi = (log.anonimi || 0) + 1; return j({ localId: "u1", idToken: "T", refreshToken: "R", expiresIn: "3600" }); }
+      if (u.pathname.includes("signInWithEmailLink") && JSON.parse(body).idToken) { log.unito = JSON.parse(body); if (srvVeloce.occupata) return j({ error: { message: "EMAIL_EXISTS" } }, 400); }
+      if (u.pathname.includes("accounts:delete")) { log.eliminato = (log.eliminato || 0) + 1; return j({}); } return j({ localId: "u1", idToken: "T", refreshToken: "R", expiresIn: "3600", email: JSON.parse(body).email }); }
     const p = decodeURIComponent(u.pathname.split("/documents/")[1] || "");
     if (m === "GET") { if (docs.has(p)) return j({ name: "x/" + p, ...docs.get(p) }); const col = [...docs].filter(([k]) => k.startsWith(p + "/")); if (col.length || p === "catalogo") return j({ documents: col.map(([k, d]) => ({ name: "x/" + k, ...d })) }); return j({}, 404); }
     if (m === "POST") { const id = u.searchParams.get("documentId"), path = `${p}/${id}`; if (docs.has(path)) return j({}, 409); docs.set(path, JSON.parse(body)); log.scritture.push(path); return j({}); }
@@ -48,6 +51,7 @@ await p.click("text=Iscriviti >> nth=-1").catch(async () => { await p.click("but
 await p.fill("#n", "Marco"); await p.fill("#e", "marco@example.it");
 assert.equal(await p.locator("#c2").isChecked(), false); ok("consenso alle offerte NON preselezionato");
 await p.click("button[type=submit]"); await p.waitForSelector("text=spunta obbligatoria"); assert.equal(srv.log.mail, 0); ok("senza spunta obbligatoria non parte nessuna email");
+await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Invia il link di conferma"); assert.equal(await p.inputValue("#e"), "marco@example.it"); ok("accesso anonimo spento in Firebase: si passa da soli alla strada con l'email, senza riscrivere i dati");
 await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Controlla la tua email"); assert.equal(srv.log.mail, 1); ok("email di conferma inviata");
 
 // rientro dal link (stesso telefono): profilo + richiesta, poi conto in attesa

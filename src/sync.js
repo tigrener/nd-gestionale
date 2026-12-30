@@ -16,7 +16,10 @@ export class SyncEngine {
   /** la prossima volta rilegge subito anche i profili (pulsante "Sincronizza ora") */
   forza() { this.ultimiProfili = 0; }
   /** controllo leggerissimo (una lettura): c'è un'iscrizione che non ho ancora visto? */
-  async novita() { return (await this.cloud.list("richieste")).some((r) => !this.attese.has(r.id)); }
+  async novita() {
+    if ((await this.cloud.list("richieste")).some((r) => !this.attese.has(r.id))) return true;
+    return (await this.#facoltativa("consensi")).some((c) => this.g.data.customers.some((x) => x.uid === c.id)); // ha appena attivato le notifiche: il regalo deve valere subito
+  }
   run() {
     this.running ||= this.#run().finally(() => { this.running = null; });
     return this.running;
@@ -50,7 +53,9 @@ export class SyncEngine {
   /** consensi appena cambiati: di solito nessuno, quindi quasi zero letture (e il regalo vale dopo un paio di minuti, non mezz'ora) */
   async #consensi() {
     if (!this.g.user) return;
-    for (const c of await this.#facoltativa("consensi")) { await this.g.setConsent(c.id, !!c.on, !!c.notifiche); await this.cloud.delete(`consensi/${c.id}`); }
+    for (const c of await this.#facoltativa("consensi")) {
+      if (this.attese.size && !this.g.data.customers.some((x) => x.uid === c.id)) continue; // il suo buono non è ancora arrivato: la scelta aspetta con lui
+      await this.g.setConsent(c.id, !!c.on, !!c.notifiche); await this.cloud.delete(`consensi/${c.id}`); }
   }
   async #dimenticati() {
     if (!this.g.user) return;

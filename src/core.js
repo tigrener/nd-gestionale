@@ -451,6 +451,9 @@ export class Gestionale {
     if (couponId === "benvenuto" && !cli.consensoNotifiche) return { ok: false, motivo: "Il regalo è solo per chi ha attivato le notifiche sul telefono.", coupon: c, cliente: cli.nome };
     const gia = usi.find((u) => u.couponId === couponId && u.uid === uid);
     if (gia) return { ok: false, motivo: `Coupon già usato il ${new Date(gia.ts).toLocaleString("it-IT")}.`, coupon: c, cliente: cli.nome };
+    // il regalo di benvenuto è uno per persona: chi rifà il conto con la stessa email non lo riprende
+    const em = (x) => String(x?.email || "").trim().toLowerCase(), doppio = couponId === "benvenuto" && em(cli) && customers.some((x) => x.uid && x.uid !== uid && em(x) === em(cli) && usi.some((u) => u.couponId === couponId && u.uid === x.uid));
+    if (doppio) return { ok: false, motivo: "Regalo già ritirato con questa email.", coupon: c, cliente: cli.nome };
     return { ok: true, coupon: c, cliente: cli.nome };
   }
   /** controllo (non cambia nulla): dice se il coupon di questo cliente si può usare adesso */
