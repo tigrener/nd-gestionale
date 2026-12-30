@@ -119,7 +119,7 @@ function ask(title, fields, ok = "Conferma", note = "") {
 const confirmBox = async (t, note, ok = "Sì, conferma") => !!(await ask(t, [], ok, note));
 
 // ---------- schermate ----------
-const top = (title, back = "home") => `${ANTEPRIMA ? `<div class="anteprima-nota">ANTEPRIMA: prova della nuova grafica, dati separati da quelli veri</div>` : ""}<div class="top">${back ? `<button class="btn sm ghost" data-go="${back}">‹ Indietro</button>` : ""}<div class="t">${esc(title)}</div><span class="who">${esc(g.user?.nome || "")}</span>${g.user ? `<button class="btn sm ghost" data-act="logout">Esci</button>` : ""}</div>`;
+const top = (title, back = "home") => `${ANTEPRIMA ? `<div class="anteprima-nota">ANTEPRIMA: prova della nuova grafica, dati separati da quelli veri</div>` : ""}<div class="top">${back ? `<button class="btn sm ghost" data-go="${back}">‹ Indietro</button><button class="btn sm casa" data-go="home">${ic("home")} Home</button>` : ""}<div class="t">${esc(title)}</div><span class="who">${esc(g.user?.nome || "")}</span>${g.user ? `<button class="btn sm ghost" data-act="logout">Esci</button>` : ""}</div>`;
 const err = () => (S.err ? `<div class="err">${esc(S.err)}</div>` : "");
 
 function vRecovery() {
@@ -433,7 +433,7 @@ function vInventario() {
 }
 function vGuida() {
   const G = (t, steps, extra = "") => `<div class="card"><h2 style="margin-top:0">${t}</h2><ol class="guida">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>${extra}</div>`;
-  return `${top("Guida")}<p class="mut">Tocca “Indietro” per tornare. Se ti blocchi, chiedi a Riccardo.</p>
+  return `${top("Guida")}<p class="mut">Tocca “Home” per tornare subito all'inizio, “Indietro” per tornare di un passo. Se ti blocchi, chiedi a Riccardo.</p>
   ${G("1. Il cliente ha fatto dei punti", ["Dalla home tocca <b>Nuovo accumulo</b>.", "Scegli <b>Cliente occasionale</b> (senza nome) oppure cerca il cliente.", "Scrivi i <b>punti</b> totalizzati e i <b>buoni omaggio</b> usati in quella giocata.", "Tocca <b>Emetti e stampa</b>: il buono è fatto e si apre la stampa. Tocca <b>Stampa</b>, controlla che sia la Brother e tocca di nuovo <b>Stampa</b>.", "Se il cliente vuole tenere i punti da parte tocca <b>Solo punti</b>: il buono lo fai dopo."])}
   ${G("2. Dare il buono dopo (se avevi toccato “Solo punti”)", ["Vai in <b>Punti e buoni</b> e apri il cliente.", "Sul riquadro della giocata tocca <b>Emetti buono</b> e conferma.", "Si apre il buono con il <b>QR</b>. Tocca <b>Stampa</b>.", "Consegna il tagliandino al cliente. <b>Un buono vale una sola volta.</b>"])}
   ${G("3. Il cliente porta il buono", ["Dalla home tocca <b>Scansiona QR</b> e inquadra il QR del tagliandino.", "Sullo schermo vedi i <b>punti</b> e i buoni omaggio. Controlla che sia scritto <b>Buono valido</b>.", "Tocca <b>Convalida buono</b>: da ora non si può più riusare.", "Tocca <b>Consegna premi</b> e scegli il premio: i pezzi si scalano da soli."], `<p class="mut">Se il QR non si legge: <b>⌨ Scrivi il codice</b> e scrivi il codice sotto il QR.</p>`)}

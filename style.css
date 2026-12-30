@@ -7,6 +7,7 @@ a{color:var(--red2)}
 /* barra in alto */
 .top{display:flex;align-items:center;gap:12px;padding:12px 0;position:sticky;top:0;background:rgba(7,2,5,.92);z-index:5;border-bottom:1px solid var(--line);margin-bottom:14px}
 .top .t{flex:1;font-weight:800;font-size:21px;letter-spacing:-.01em}.who{color:var(--mut);font-size:14px}
+.top .btn.casa{min-height:50px;font-size:17px;border-color:var(--red2)}@media(max-width:600px){.top{gap:8px}.top .btn{padding:0 10px;white-space:nowrap;flex:none}.top .t{font-size:17px;line-height:1.15;min-width:0}.top .who{display:none}}
 .logo{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);object-fit:cover;flex:none}
 /* pulsanti */
 .btn{min-height:50px;padding:0 20px;border-radius:var(--r2);border:1px solid var(--line);background:var(--card2);color:var(--tx);font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}

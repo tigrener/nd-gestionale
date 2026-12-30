@@ -106,3 +106,9 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 ## Buoni collegati subito e stampa dal Samsung (29/12/2026)
 - v30-v33 IN PRODUZIONE: nome giusto nelle email, collegamento dei buoni in pochi secondi (provato con telefoni veri). Backup su Google Drive attivo dall'iPad vero; **ripristino vero non provato**.
 - v34 **non pubblicata**: stampa a un tocco dal Samsung (`src/ponte.js`, `stampa-samsung/ponte.py`, guida `docs/STAMPA-SAMSUNG.md`), spenta finché non si attiva. Etichetta di prova uscita dalla Brother vera; il giro completo gestionale → Termux → stampante è provato solo con una stampante finta. **NON provati**: permesso di Chrome su Android, Termux in sottofondo, fotocamera del Samsung.
+
+## v38 (30/12/2026, PRONTA MA NON PUBBLICATA)
+- **Tasto Home** in ogni schermata del gestionale, accanto a "Indietro", sempre nello stesso punto e sempre visibile: un tocco e si torna all'inizio (chiesto al banco il 30/12, primo giorno con un cliente vero). Prova: `tests/casa.mjs`.
+- Pagina cliente: se le notifiche sono bloccate spiega come sbloccarle e ricorda il regalo.
+- Prove: Chrome tutte; Safari tutte tranne `coupon-ipad` e `migrazione` (sul PC manca un pezzo del programma di prova, su Chrome passano). **NON provato** sul Samsung vero.
+- Da sistemare: su telefono la schermata Inventario scorre di lato di 12 px (c'era già).
