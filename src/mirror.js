@@ -22,7 +22,7 @@ export async function buildMirror(data, now) {
   }
   for (const p of data.prizes) {
     if (p.archiviato || p.bozza || !(p.punti > 0)) continue;
-    catalogo[p.id] = { nome: p.nome, punti: p.punti, disp: p.qta <= 0 ? "esaurito" : p.qta <= p.minimo ? "ultimi" : "disponibile" };
+    catalogo[p.id] = { nome: p.nome, punti: p.punti, ...(p.img ? { img: p.img } : p.mini ? { mini: p.mini } : {}) }; // i pezzi restano un dato interno: i clienti non li vedono
   }
   return { buoni, membri, catalogo };
 }

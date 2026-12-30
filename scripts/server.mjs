@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg" };
 export function avvia(port = 8765, dir = ROOT) {
   return new Promise((res, rej) => {
     const s = http.createServer((q, r) => { let f = path.join(dir, decodeURIComponent(q.url.split("?")[0]).replace(/^\/anteprima\//, "/")); /* /anteprima/ = stessi file, per provare la separazione */ if (f.endsWith(path.sep)) f += "index.html";

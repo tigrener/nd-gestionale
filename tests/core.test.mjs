@@ -437,3 +437,13 @@ test("finestre: un salvataggio che fallisce non cambia nulla in nessuna finestra
   db.failNext = true; await assert.rejects(B.adjustRiquadro(r, -10, "x")); await A.refresh(); assert.equal(A.data.riquadri[0].residuo, 100); assert.equal(B.data.riquadri[0].residuo, 100);
   await B.adjustRiquadro(r, -10, "x"); await A.refresh(); assert.equal(A.data.riquadri[0].residuo, 90);
 });
+
+test("premi con i pezzi mai contati: si consegnano lo stesso, non risultano esauriti; dopo il conteggio tutto normale", async () => {
+  const { g } = await setup(); await g.importPrizes([{ nome: "Torcia", punti: 1200, daContare: true }, { nome: "Laser", punti: 1200 }]);
+  const t = () => g.data.prizes.find((p) => p.nome === "Torcia"), l = g.data.prizes.find((p) => p.nome === "Laser");
+  assert.equal(g.stockState(t()), "dacontare"); assert.equal(g.stockState(l), "esaurito"); assert.deepEqual(g.lowStock().map((p) => p.nome), ["Laser"]);
+  assert.deepEqual(g.listPrizes({ stato: "disponibili" }).map((p) => p.nome), ["Torcia"]); assert.deepEqual(g.listPrizes({ stato: "esauriti" }).map((p) => p.nome), ["Laser"]);
+  await g.deliverPrize(t().id); assert.equal(t().qta, 0); assert.equal(g.stockState(t()), "dacontare"); assert.equal(g.data.movements.at(-1).tipo, "consegna"); await rejects(g.deliverPrize(l.id), /ESAURITO/);
+  await g.stockCorrect(t().id, 2, "Primo conteggio"); assert.equal(g.stockState(t()), "bassa"); await g.deliverPrize(t().id); await g.deliverPrize(t().id); assert.equal(t().qta, 0); await rejects(g.deliverPrize(t().id), /ESAURITO/);
+  await g.importPrizes([{ nome: "Zero", punti: 5, daContare: true }]); const z = g.data.prizes.find((p) => p.nome === "Zero"); await g.stockCorrect(z.id, 0, "Primo conteggio"); assert.equal(g.stockState(g.data.prizes.find((p) => p.nome === "Zero")), "esaurito");
+});

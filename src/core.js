@@ -37,6 +37,7 @@ export function parsePrizeLines(text) {
   return { rows, errors };
 }
 const fail = (m) => { throw new AppError(m); };
+const MINI = /^data:image\/(jpeg|webp);base64,/; // foto piccola per la pagina dei clienti
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 function uid(prefix) {
@@ -492,13 +493,13 @@ export class Gestionale {
     if (!partial || "minimo" in d) { const n = Number(d.minimo ?? 2); if (!Number.isInteger(n) || n < 0) fail("La scorta minima deve essere un numero intero (0 o più)."); out.minimo = n; }
     if ("descrizione" in d) out.descrizione = String(d.descrizione || "").trim();
     if ("categoria" in d) out.categoria = String(d.categoria || "").trim();
-    if ("foto" in d && d.foto) { if (!/^data:image\/(jpeg|png|webp);base64,/.test(d.foto) || d.foto.length > 900000) fail("La foto non è valida o è troppo grande."); out.foto = d.foto; }
+    if ("foto" in d && d.foto) { if (!/^data:image\/(jpeg|png|webp);base64,/.test(d.foto) || d.foto.length > 900000) fail("La foto non è valida o è troppo grande."); out.foto = d.foto; out.img = null; out.mini = MINI.test(d.mini || "") && d.mini.length <= 40000 ? d.mini : null; } // foto nuova: al posto di quella del catalogo pronto
     return out;
   }
   #move(t, prize, tipo, delta, motivo, extra = {}) {
     const saldo = prize.qta + delta;
     if (saldo < 0) fail(`Pezzi insufficienti: ne restano ${prize.qta}.`);
-    prize.qta = saldo; t.put("prizes", prize);
+    prize.qta = saldo; if (tipo !== "consegna") prize.daContare = false; t.put("prizes", prize);
     return t.put("movements", { id: uid("mv"), seq: ++this.seq, ts: this.now(), prizeId: prize.id, nome: prize.nome, tipo, delta, saldo, motivo: String(motivo || ""), userName: this.user?.nome ?? "sistema", ...extra });
   }
   async addPrize(d) {
@@ -537,7 +538,7 @@ export class Gestionale {
   async stockCorrect(id, nuovaQta, motivo) {
     this.#need("admin"); nuovaQta = Number(nuovaQta); if (!Number.isInteger(nuovaQta) || nuovaQta < 0) fail("Scrivi quanti pezzi ci sono davvero (0 o più).");
     if (!String(motivo || "").trim()) fail("Scrivi il motivo della correzione.");
-    return this.#tx((t) => { const p = t.get("prizes", id); if (!p) fail("Premio non trovato."); if (nuovaQta === p.qta) fail("La quantità è già questa."); return this.#move(t, p, "correzione", nuovaQta - p.qta, motivo).saldo; });
+    return this.#tx((t) => { const p = t.get("prizes", id); if (!p) fail("Premio non trovato."); if (nuovaQta === p.qta && !p.daContare) fail("La quantità è già questa."); return this.#move(t, p, "correzione", nuovaQta - p.qta, motivo).saldo; });
   }
   /** consegna di un premio: toglie i pezzi da sola. Una consegna alla volta, mai sotto zero. */
   async deliverPrize(id, { qty = 1, voucherId = null, nota = "" } = {}) {
@@ -546,9 +547,9 @@ export class Gestionale {
       const p = t.get("prizes", id); if (!p) fail("Premio non trovato.");
       if (p.archiviato) fail("Questo premio è archiviato.");
       if (p.bozza) fail("Mancano i punti di questo premio: completa prima la scheda.");
-      if (p.qta <= 0) fail("Premio ESAURITO.");
+      if (p.qta <= 0 && !p.daContare) fail("Premio ESAURITO.");
       let v = null; if (voucherId) { v = t.get("vouchers", voucherId); if (!v) fail("Buono non trovato."); }
-      const m = this.#move(t, p, "consegna", -qty, nota || (v ? `Buono ${v.codice}` : "Consegna"), { voucherId, punti: p.punti * qty });
+      const m = this.#move(t, p, "consegna", p.daContare ? 0 : -qty, /* pezzi mai contati: si consegna lo stesso */ nota || (v ? `Buono ${v.codice}` : "Consegna"), { voucherId, punti: p.punti * qty });
       this.#log(t, { type: "premio_consegnato", voucherId, customerId: v?.customerId ?? null, delta: 0, note: `${qty} × ${p.nome} · ${p.punti * qty} punti` });
       return m.saldo;
     });
@@ -566,7 +567,7 @@ export class Gestionale {
         if (r.foto && (!/^data:image\/(jpeg|png|webp);base64,/.test(r.foto) || r.foto.length > 900000)) return out.errori.push({ riga: i + 1, msg: `${nome}: foto non valida` });
         if (nomi.has(nome.toLowerCase())) return out.saltati.push(nome);
         nomi.add(nome.toLowerCase());
-        const p = t.put("prizes", { id: uid("p"), nome, descrizione: String(r.descrizione || ""), categoria: String(r.categoria || ""), foto: r.foto || null, punti, minimo: 2, qta: 0, bozza: punti === 0, archiviato: false, creato: this.now() });
+        const p = t.put("prizes", { id: uid("p"), nome, descrizione: String(r.descrizione || ""), categoria: String(r.categoria || ""), foto: r.foto || null, ...(/^[a-z0-9-]{1,60}$/.test(r.img || "") ? { img: r.img } : {}), ...(r.daContare && punti > 0 && qta === 0 ? { daContare: true } : {}), punti, minimo: 2, qta: 0, bozza: punti === 0, archiviato: false, creato: this.now() });
         if (qta > 0) this.#move(t, t.get("prizes", p.id), "carico", qta, "Quantità iniziale (importazione)");
         out.creati++;
       });
@@ -658,14 +659,14 @@ export class Gestionale {
     });
   }
 
-  stockState(p) { if (p.bozza) return "bozza"; return p.qta <= 0 ? "esaurito" : p.qta <= p.minimo ? "bassa" : "ok"; }
+  stockState(p) { if (p.bozza) return "bozza"; if (p.daContare) return "dacontare"; return p.qta <= 0 ? "esaurito" : p.qta <= p.minimo ? "bassa" : "ok"; }
   /** elenco per il catalogo: ricerca, fascia di punti, stato, archiviati */
   listPrizes({ q = "", band = "tutti", stato = "tutti", archived = false } = {}) {
     const b = BANDS.find((x) => x[0] === band) || BANDS[0]; q = String(q).toLowerCase().trim();
     return this.data.prizes.filter((p) => !!p.archiviato === !!archived
       && (!q || (p.nome + " " + p.descrizione + " " + p.categoria).toLowerCase().includes(q))
       && (b[0] === "tutti" || (!p.bozza && p.punti >= b[2] && p.punti <= b[3]))
-      && (stato === "tutti" || (stato === "completare" && p.bozza) || (stato === "disponibili" && !p.bozza && p.qta > 0) || (stato === "esauriti" && !p.bozza && p.qta <= 0) || (stato === "bassa" && this.stockState(p) === "bassa")))
+      && (stato === "tutti" || (stato === "completare" && p.bozza) || (stato === "disponibili" && !p.bozza && (p.qta > 0 || p.daContare)) || (stato === "esauriti" && this.stockState(p) === "esaurito") || (stato === "bassa" && this.stockState(p) === "bassa")))
       .sort((a, b2) => a.punti - b2.punti || a.nome.localeCompare(b2.nome));
   }
   lowStock() { return this.data.prizes.filter((p) => !p.archiviato && ["esaurito", "bassa"].includes(this.stockState(p))).sort((a, b) => a.qta - b.qta); }

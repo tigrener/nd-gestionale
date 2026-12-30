@@ -22,7 +22,7 @@ for (const [dev, opts] of Object.entries(DISPOSITIVI)) {
     const r4 = await g.addRiquadro({ customerId: ids[3], punti: 9000, fish: 3 }); const v1 = await g.issueVoucher(r1); const v2 = await g.issueVoucher(r4); await g.redeemVoucher(g.data.vouchers.find((v) => v.id === v2).codice); void v1;
     await g.addRiquadro({ customerId: null, punti: 1500 });
   });
-  await p.click("text=Catalogo premi"); await p.click("[data-act=importdraft]"); await p.click('.modal [data-x="1"]'); await p.waitForSelector(".pz img", { timeout: 20000 });
+  await p.click("text=Catalogo premi"); await p.click("[data-act=loadcatalog]"); await p.waitForSelector(".pz img", { timeout: 20000 });
   await p.evaluate(async () => { const g = window.__g, pr = g.data.prizes.slice(0, 12); let i = 0; for (const x of pr) { await g.editPrize(x.id, { punti: [2500, 5000, 8000, 10000, 15000, 20000, 25000, 40000, 6000, 3000, 12000, 50000][i], qta: [12, 3, 0, 8, 1, 5, 2, 20, 6, 9, 4, 1][i], minimo: 2 }); i++; } });
   await home(); await p.click("[data-act=logout]"); await p.waitForSelector("text=Chi sei?"); await foto("01-chi-sei"); await p.click("[data-act=pickuser]"); await foto("02-pin"); for (const d of "1234") await p.click(`[data-act=digit][data-d="${d}"]`); await p.click("[data-act=digit][data-d=OK]"); await p.waitForSelector("text=Nuovo accumulo");
   await prova("03-home", async () => {});

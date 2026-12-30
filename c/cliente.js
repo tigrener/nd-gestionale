@@ -60,7 +60,6 @@ async function delDoc(path) { await call(`${FS()}/${path}`, { method: "DELETE", 
 
 // ---------- testi ----------
 const STATO = { disponibile: ["Valido", "v"], utilizzato: ["Già utilizzato", "u"], annullato: ["Annullato", "x"], scaduto: ["Scaduto", "x"] };
-const DISP = { disponibile: "Disponibile", ultimi: "Ultimi pezzi", esaurito: "Esaurito" };
 const tag = (st) => { const [t, c] = STATO[st] || [st, ""]; return h("span", { class: "tag " + c }, t); };
 function riparti() { setSess(null); for (const k of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_salva"]) LS.removeItem(k); location.href = location.pathname + location.hash; }
 // errore normale: messaggio. Errore di permesso: spesso l'accesso salvato non vale più (conto cancellato): serve un modo per ripartire
@@ -284,7 +283,11 @@ async function vConto() {
   if (m && prof) { const due = [await cardNotifiche(prof, imp), await cardOfferte(s.uid, prof)].filter(Boolean); if (prof.consensoNotifiche) k.splice(-1, 0, ...due.reverse()); else k.push(...due); } // prima l'invito alle notifiche; quando sono attive coupon e regalo salgono subito sotto i punti
   if (conferma) k.push(conferma);
   const prem = cat.sort((a, b) => a.punti - b.punti || a.nome.localeCompare(b.nome));
-  k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"), ...(prem.length ? prem.map((p) => h("div", { class: "riga" }, h("span", {}, p.nome, h("br"), h("span", { class: "mut" }, `${fmt(p.punti)} punti`)), h("span", { class: "tag " + (p.disp === "esaurito" ? "x" : p.disp === "ultimi" ? "u" : "v") }, DISP[p.disp] || ""))) : [h("p", { class: "mut" }, "Il catalogo arriverà presto.")]), h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
+  const foto = (p) => (/^[a-z0-9-]{1,60}$/.test(p.img || "") ? `premi/${p.img}.webp` : /^data:image\/(jpeg|webp);base64,/.test(p.mini || "") ? p.mini : "");
+  k.push(h("div", { class: "card" }, h("h2", {}, "Catalogo premi"),
+    prem.length ? h("p", { class: "nota" }, h("b", {}, "Chiedi sempre in cassa prima di scegliere. "), "Alcuni premi possono essere esauriti e arrivano spesso delle novità. Le foto sono indicative: modello e colore possono cambiare.") : h("p", { class: "mut" }, "Il catalogo arriverà presto."),
+    h("div", { class: "premi" }, ...prem.map((p) => h("div", { class: "premio" }, foto(p) ? h("img", { src: foto(p), alt: "", loading: "lazy", width: "300", height: "300" }) : h("div", { class: "senza" }), h("span", {}, p.nome), h("b", {}, `${fmt(p.punti)} punti`)))),
+    h("p", { class: "mut" }, "I premi si ritirano di persona in giostra.")));
   const esci = () => { setSess(null); for (const x of ["nd_c_pend", "nd_c_key", "nd_c_key_ts", "nd_c_rif", "nd_c_salva"]) LS.removeItem(x); vEntra(); };
   k.push(h("button", { class: "sec", onclick: () => (s.email ? esci() : show(h("div", { class: "card" }, h("h1", {}, "Uscire dal conto?"), h("p", {}, "Non hai ancora confermato l'email: se esci non puoi più rientrare. I buoni di carta restano validi."), h("button", { onclick: () => vSalva(prof) }, "Conferma la mia email"), h("button", { class: "bad", onclick: esci }, "Esci lo stesso"), h("button", { class: "sec", onclick: () => vConto() }, "Torna al mio conto")))) }, "Esci"));
   k.push(h("button", { class: "bad", onclick: () => cancella() }, "Cancella il mio conto"));

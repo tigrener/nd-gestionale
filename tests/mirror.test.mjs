@@ -30,13 +30,22 @@ test("specchio: punti del membro = somma dei riquadri aperti; buono utilizzato v
   for (const bad of [/fish/i, /omaggio/i, /euro/i, /€/, /spesa/i, /telefono/i, /segreto/, /email/i, /a@example\.it/, /3331234567/]) assert.doesNotMatch(j, bad);
 });
 
-test("specchio catalogo: niente bozze/archiviati, disponibilità senza numeri", async () => {
+test("specchio catalogo: niente bozze/archiviati e nessuna notizia sui pezzi", async () => {
   const g = await setup();
   await g.addPrize({ nome: "Peluche", descrizione: "", categoria: "", punti: 5000, qta: 10, minimo: 2 });
   await g.addPrize({ nome: "Ultimo", descrizione: "", categoria: "", punti: 6000, qta: 2, minimo: 2 });
   await g.addPrize({ nome: "Finito", descrizione: "", categoria: "", punti: 7000, qta: 0, minimo: 2 });
   await g.importPrizes([{ nome: "Bozza", punti: 0, qta: 0 }]);
   const m = await buildMirror(g.data, 0), by = Object.fromEntries(Object.values(m.catalogo).map((p) => [p.nome, p]));
-  assert.equal(by.Peluche.disp, "disponibile"); assert.equal(by.Ultimo.disp, "ultimi"); assert.equal(by.Finito.disp, "esaurito");
-  assert.ok(!by.Bozza); assert.deepEqual(Object.keys(by.Peluche).sort(), ["disp", "nome", "punti"]);
+  assert.ok(by.Peluche && by.Ultimo && by.Finito); // anche a zero pezzi il cliente vede solo nome e punti
+  assert.ok(!by.Bozza); for (const p of Object.values(by)) assert.deepEqual(Object.keys(p).sort(), ["nome", "punti"]);
+});
+
+test("foto per i clienti: quella del catalogo pronto, oppure la mia in piccolo (mai quella grande)", async () => {
+  const g = await setup(), F = "data:image/jpeg;base64,AAAA";
+  await g.importPrizes([{ nome: "Torcia", punti: 1200, img: "torcia", foto: F, daContare: true }, { nome: "Strano", punti: 5, img: "../../x" }]);
+  const cat = async () => Object.fromEntries(Object.values((await buildMirror(g.data, 0)).catalogo).map((p) => [p.nome, p]));
+  let c = await cat(); assert.deepEqual(c.Torcia, { nome: "Torcia", punti: 1200, img: "torcia" }); assert.deepEqual(c.Strano, { nome: "Strano", punti: 5 });
+  await g.editPrize(g.data.prizes.find((p) => p.nome === "Torcia").id, { foto: F + "BBBB", mini: F + "CCCC" });
+  c = await cat(); assert.deepEqual(c.Torcia, { nome: "Torcia", punti: 1200, mini: F + "CCCC" });
 });

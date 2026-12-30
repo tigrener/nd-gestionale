@@ -37,7 +37,7 @@ async function pagina(srv, w = 390, extra = {}) {
 }
 const testo = (p) => p.locator("main").innerText();
 const COD = "ND-AB12-CD34", K = key(COD);
-const premi = { "catalogo/p1": F({ nome: "Peluche", punti: 5000, disp: "disponibile" }), "catalogo/p2": F({ nome: "Cuffie", punti: 9000, disp: "ultimi" }) };
+const premi = { "catalogo/p1": F({ nome: "Peluche", punti: 5000, img: "pupazzo-grande" }), "catalogo/p2": F({ nome: "Cuffie", punti: 9000, disp: "ultimi" }) };
 
 // (a) buono valido, senza login
 let srv = finto({ [`buoni/${K}`]: F({ punti: 24000, stato: "disponibile", emesso: 1, scade: null }), ...premi }); let { ctx, p } = await pagina(srv);
@@ -62,7 +62,7 @@ assert.ok(!(await p.url()).includes("oobCode")); ok("il codice sparisce dall'ind
 
 // conto con dati (come se l'iPad avesse sincronizzato)
 srv.docs.set("membri/u1", F({ nome: "Marco", punti: 15000, buoni: [{ key: K, punti: 9000, stato: "utilizzato", emesso: 5 }], aggiornato: 1_700_000_000_000 })); await p.waitForSelector("text=15.000 punti", { timeout: 5000 }).catch(async () => { console.log(await testo(p), p.errs); throw new Error("conto non mostrato"); }); t = await testo(p);
-assert.match(t, /Ultimo aggiornamento/); assert.match(t, /Già utilizzato/); assert.match(t, /Peluche/); assert.match(t, /Ultimi pezzi/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("conto: punti, buoni, catalogo e orario di aggiornamento");
+assert.match(t, /Ultimo aggiornamento/); assert.match(t, /Già utilizzato/); assert.match(t, /Peluche/); assert.match(t, /Chiedi sempre in cassa/); assert.doesNotMatch(t, /Ultimi pezzi|Disponibile|Esaurito/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("conto: punti, buoni, catalogo e orario di aggiornamento");
 // il cliente non ha pulsanti per cambiare punti
 assert.equal(await p.locator("input[type=number]").count(), 0); ok("nessun campo per modificare i punti");
 // il cliente non ha mai scritto in membri/buoni/catalogo

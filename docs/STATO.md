@@ -19,7 +19,7 @@ Ultimo aggiornamento: 21/12/2026
 - Pubblicazione: GitHub Pages da questo repository (workflow in .github), indirizzo https://tigrener.github.io/nd-gestionale/ — si aggiorna da solo a ogni push.
 - Difetti trovati e corretti dalle prove: azioni senza risultato che non aggiornavano lo schermo; file di backup scelto che andava perso se la pagina si ricaricava.
 
-- Catalogo: importazione di un elenco scritto ("nome; punti; pezzi; categoria") e BOZZA dai video della giostra (37 premi riconosciuti, 32 con foto provvisoria da fotogramma, in data/bozza/). Senza punti né pezzi: premi "da completare" (non consegnabili, non fanno allarme scorte). Punti e quantità vanno inseriti dal proprietario.
+- Catalogo: importazione di un elenco scritto ("nome; punti; pezzi; categoria") e CATALOGO PRONTO di 44 premi con foto e punti (c/premi/: lista.json + foto .webp; pulsante "Carica i 44 premi"). I premi caricati così sono "pezzi da contare": si consegnano lo stesso, non fanno allarme scorte, si contano con "Conta" nell'Inventario. I clienti vedono foto, nome, punti e un avviso (chiedere in cassa), MAI i pezzi o "esaurito". Una foto cambiata a mano va online in piccolo (campo "mini"). data/bozza/ resta solo per l'assistente premi.
 - Da confermare dai video (non importati): valigetta con un oggetto nero a forma di pistola, Girmi, macchina del ghiaccio, aspirapolvere Eureka.
 
 - Guida per la famiglia dentro l'app (❓ Guida). "Azzera i dati di prova" (solo admin, parola AZZERA + PIN, scarica prima una copia). "Ho già un backup: ripristina" dalla schermata di benvenuto (cambio iPad).
