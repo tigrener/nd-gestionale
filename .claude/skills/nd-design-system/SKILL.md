@@ -4,7 +4,9 @@ description: Stile grafico di Night and Day Claudi (Minimal Premium Dark / Red):
 ---
 # Design system Night and Day Claudi
 
-**Una sola fonte di verità:** `tokens.css` (colori, raggi, spaziature, caratteri). `style.css` (gestionale) e `c/stile.css` (area clienti e gestione coupon) li usano entrambi. Niente colori scritti a mano fuori da `tokens.css`.
+**Una sola fonte di verità:** `tokens.css` (colori, raggi, spaziature, caratteri). `style.css` (gestionale) e `c/stile.css` (gestione coupon) li usano entrambi. Niente colori scritti a mano fuori da `tokens.css`.
+
+**Eccezione voluta dal proprietario (30/12/2026): la pagina dei clienti** (`c/index.html`, `c/privacy.html`) è al neon e ha il suo file, `c/neon.css`: notte blu, cinque colori di macchina (`.oro .rosa .viola .rosso .blu`), carattere Barlow Condensed in `c/vetrina/`, foto dei premi ritagliate. Lì non si usano `tokens.css` né lo stile nero e rosso. Mai scrivere "gial-lo" nei file di `c/`: per l'audit è un dato interno (usare `oro`).
 
 ## Identità
 Nero profondo e bordeaux scuro, **un solo colore forte: il rosso** (`--red` pulsanti, `--red2` numeri e evidenze), testo bianco e grigio caldo, bordi sottili (`--line`), angoli moderati (`--r` 16 px, `--r2` 12 px), luce rossa molto discreta (`--glow`). Riferimento: dashboard scura con dettagli rossi, in versione **semplificata** (niente menu laterali, grafici o decorazioni).

@@ -36,21 +36,21 @@ async function pagina(srv, w = 390, extra = {}) {
   await ctx.route(/googleapis\.com/, srv.handler); const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.errs = errs; return { ctx, p };
 }
 const testo = (p) => p.locator("main").innerText();
+const qui = "section:not([hidden]) >> ", conto = (p) => p.click(".barra button >> nth=1"); // la parte aperta fra «Premi» e «Il mio conto»
 const COD = "ND-AB12-CD34", K = key(COD);
 const premi = { "catalogo/p1": F({ nome: "Peluche", punti: 5000, img: "pupazzo-grande" }), "catalogo/p2": F({ nome: "Cuffie", punti: 9000, disp: "ultimi" }) };
 
 // (a) buono valido, senza login
 let srv = finto({ [`buoni/${K}`]: F({ punti: 24000, stato: "disponibile", emesso: 1, scade: null }), ...premi }); let { ctx, p } = await pagina(srv);
 await p.goto(`${BASE}c/#b=${COD}`); await p.waitForSelector("text=24.000 punti"); let t = await testo(p);
-assert.match(t, /Valido/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("buono valido: 24.000 punti, nessun dato interno");
+assert.match(t, /buono valido/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("buono valido: 24.000 punti, nessun dato interno");
 // (g-bis) la pagina non si sovrappone al gestionale
 assert.doesNotMatch(await p.title(), /Gestionale/); ok("titolo della pagina cliente (non è il gestionale)");
 
 // (c)+(d) iscrizione: senza la spunta obbligatoria non invia; consenso offerte non preselezionato
-await p.click("text=Iscriviti >> nth=-1").catch(async () => { await p.click("button:has-text('Iscriviti')"); });
 await p.fill("#n", "Marco"); await p.fill("#e", "marco@example.it");
 assert.equal(await p.locator("#c2").isChecked(), false); ok("consenso alle offerte NON preselezionato");
-await p.click("button[type=submit]"); await p.waitForSelector("text=spunta obbligatoria"); assert.equal(srv.log.mail, 0); ok("senza spunta obbligatoria non parte nessuna email");
+await p.click("button[type=submit]"); await p.waitForSelector("text=serve la spunta"); assert.equal(srv.log.mail, 0); ok("senza spunta obbligatoria non parte nessuna email");
 await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Invia il link di conferma"); assert.equal(await p.inputValue("#e"), "marco@example.it"); ok("accesso anonimo spento in Firebase: si passa da soli alla strada con l'email, senza riscrivere i dati");
 await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Controlla la tua email"); assert.equal(srv.log.mail, 1); ok("email di conferma inviata");
 
@@ -62,7 +62,7 @@ assert.ok(!(await p.url()).includes("oobCode")); ok("il codice sparisce dall'ind
 
 // conto con dati (come se l'iPad avesse sincronizzato)
 srv.docs.set("membri/u1", F({ nome: "Marco", punti: 15000, buoni: [{ key: K, punti: 9000, stato: "utilizzato", emesso: 5 }], aggiornato: 1_700_000_000_000 })); await p.waitForSelector("text=15.000 punti", { timeout: 5000 }).catch(async () => { console.log(await testo(p), p.errs); throw new Error("conto non mostrato"); }); t = await testo(p);
-assert.match(t, /Ultimo aggiornamento/); assert.match(t, /Già utilizzato/); assert.match(t, /Peluche/); assert.match(t, /Chiedi sempre in cassa/); assert.doesNotMatch(t, /Ultimi pezzi|Disponibile|Esaurito/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("conto: punti, buoni, catalogo e orario di aggiornamento");
+assert.doesNotMatch(t, /Ultimo aggiornamento/); await conto(p); t += await testo(p); assert.match(t, /Ultimo aggiornamento/); assert.match(t, /Già utilizzato/); assert.match(t, /Peluche/); assert.match(t, /Chiedi sempre in cassa/); assert.doesNotMatch(t, /Ultimi pezzi|Disponibile|Esaurito/); assert.doesNotMatch(t, /fish|omaggio|euro|€/i); ok("conto: punti, buoni, catalogo e orario di aggiornamento");
 // il cliente non ha pulsanti per cambiare punti
 assert.equal(await p.locator("input[type=number]").count(), 0); ok("nessun campo per modificare i punti");
 // il cliente non ha mai scritto in membri/buoni/catalogo
@@ -93,9 +93,9 @@ srv.docs.set(`rifiutate/${K}`, F({ uid: "u1", motivo: "Buono già collegato a un
   const K2 = key("ND-EF56-GH78"), B = (k, punti, stato) => ({ key: k, punti, stato, emesso: 5 }), membro = (punti, ...buoni) => F({ nome: "Marco", punti, buoni, aggiornato: 1 });
   srv = finto({ "membri/u1": membro(0, B(K, 500, "disponibile"), B("x", 900, "utilizzato")), "profili/u1": F({ nome: "Marco", email: "m@example.it", consensoConto: true, consensoOfferte: false, ts: 1 }), [`buoni/${K2}`]: F({ punti: 300, stato: "disponibile", emesso: 1, scade: null }), ...premi }); ({ ctx, p } = await pagina(srv, 360));
   await p.goto(`${BASE}c/`); await p.evaluate(() => localStorage.setItem("nd_c_sess", JSON.stringify({ uid: "u1", email: "m@example.it", idToken: "T", refreshToken: "R", exp: Date.now() + 3e6 })));
-  const grande = () => p.locator(".punti").innerText(); await p.goto(`${BASE}c/`); await p.waitForSelector(".punti"); assert.equal(await grande(), "500 punti"); assert.match(await testo(p), /nel tuo buono valido/); ok("conto con un buono da 500 valido: in grande 500 punti, non 0 (i buoni usati non contano)");
+  const grande = () => p.locator(`${qui}.punti`).innerText(); await p.goto(`${BASE}c/`); await p.waitForSelector(".punti"); assert.equal(await grande(), "500 punti"); await conto(p); assert.equal(await grande(), "500 punti"); assert.match(await testo(p), /nel tuo buono valido/); ok("conto con un buono da 500 valido: in grande 500 punti, non 0 (i buoni usati non contano)");
   await p.goto("about:blank"); await p.goto(`${BASE}c/#b=ND-EF56-GH78`); await p.click("text=Collega al mio conto"); await p.waitForSelector("text=Buono in arrivo"); assert.ok(srv.docs.has(`richieste/${K2}`)); ok("secondo buono: il cliente vede che sta arrivando");
-  srv.docs.set("membri/u1", membro(100, B(K, 500, "disponibile"), B(K2, 300, "disponibile"))); await p.waitForSelector("text=800 sono nei tuoi"); assert.equal(await grande(), "900 punti"); t = await testo(p);
+  srv.docs.set("membri/u1", membro(100, B(K, 500, "disponibile"), B(K2, 300, "disponibile"))); await p.waitForFunction(() => /900/.test(document.querySelector(".hai").textContent)); assert.equal(await grande(), "900 punti"); await conto(p); t = await testo(p);
   assert.match(t, /800 sono nei tuoi 2 buoni validi/); assert.doesNotMatch(t, /in arrivo/); assert.equal(await p.evaluate(() => localStorage.getItem("nd_c_key")), null); ok("secondo buono arrivato: totale giusto e l'avviso sparisce");
   await p.evaluate((k) => { localStorage.setItem("nd_c_key", k); localStorage.setItem("nd_c_key_ts", String(Date.now())); }, "z"); srv.docs.set("rifiutate/z", F({ uid: "u1", motivo: "Buono già collegato a un altro conto.", ts: 1 }));
   await p.goto("about:blank"); await p.goto(`${BASE}c/`); await p.waitForSelector("text=già collegato a un altro conto"); assert.equal(await grande(), "900 punti"); ok("secondo buono rifiutato: spiegato, e il conto resta visibile"); assert.deepEqual(p.errs, []); await ctx.close();
@@ -111,7 +111,7 @@ srv.docs.set(`rifiutate/${K}`, F({ uid: "u1", motivo: "Buono già collegato a un
     "coupon/cp4": F({ titolo: "Coupon spento", testo: "x", da: now - GG, a: now + GG, attivo: false }),
     "usi/cp2_u1": F({ uid: "u1", couponId: "cp2", ts: now }) });
   ({ ctx, p } = await pagina(srv)); await p.goto(`${BASE}c/`); await p.evaluate(() => localStorage.setItem("nd_c_sess", JSON.stringify({ uid: "u1", email: "m@example.it", idToken: "T", refreshToken: "R", exp: Date.now() + 3600000 })));
-  await p.goto(`${BASE}c/`); await p.waitForSelector("text=I tuoi coupon"); t = await testo(p);
+  await p.goto("about:blank"); await p.goto(`${BASE}c/#conto`); await p.waitForSelector("text=I tuoi coupon"); t = await testo(p);
   assert.match(t, /Giro alla ruota gratis/); assert.match(t, /Gettone omaggio/); assert.match(t, /Già usato/); assert.doesNotMatch(t, /Coupon scaduto|Coupon spento/); assert.doesNotMatch(t, /fish|euro|€/i); ok("coupon: solo quelli attivi e nelle date; quello usato è segnato");
   assert.equal(await p.locator(".qrc svg").count(), 1); ok("un QR solo, per il coupon ancora da usare");
   await p.addScriptTag({ path: req.resolve("../src/vendor/jsQR.js") }).catch(async () => { await p.addScriptTag({ path: fileURLToPath(new URL("../src/vendor/jsQR.js", import.meta.url)) }); });
@@ -148,7 +148,7 @@ await p.goto(`${BASE}c/#b=${COD}`); await p.waitForSelector("text=connessione a 
 { const c2 = await b.newContext({ viewport: { width: 390, height: 800 } }); await c2.addInitScript(() => { window.__ND_CFG = { projectId: "DA-COMPILARE", apiKey: "DA-COMPILARE" }; }); const p2 = await c2.newPage(); await p2.goto(`${BASE}c/#b=${COD}`); await p2.waitForSelector("text=non ancora attivo"); ok("senza configurazione: 'servizio non ancora attivo'"); await c2.close(); }
 
 // (h) 360 px: niente scorrimento orizzontale e accessibilità
-srv = finto({ [`buoni/${K}`]: F({ punti: 24000, stato: "disponibile", emesso: 1, scade: null }), ...premi }); ({ ctx, p } = await pagina(srv, 360));
+srv = finto({ [`buoni/${K}`]: F({ punti: 24000, stato: "utilizzato", emesso: 1, scade: null }), ...premi }); ({ ctx, p } = await pagina(srv, 360)); // buono usato: prima la scheda del buono, poi il modulo
 await p.goto(`${BASE}c/#b=${COD}`); await p.waitForSelector("text=24.000 punti");
 for (const nome of ["buono", "iscrizione"]) {
   if (nome === "iscrizione") await p.click("button:has-text('Iscriviti')");

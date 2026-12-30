@@ -36,11 +36,18 @@
   {"img": "macchina-del-caffe-a-capsule", "nome": "Macchina del caffè a capsule", "punti": 50000, "categoria": "Cucina"},
   {"img": "pupazzo-gigante", "nome": "Pupazzo gigante", "punti": 65000, "categoria": "Pupazzi"},
   {"img": "drone-con-telecamera", "nome": "Drone con telecamera", "punti": 100000, "categoria": "Tecnologia"},
+  {"img": "redmi-a7-pro", "nome": "Smartphone Redmi A7 Pro", "punti": 110000, "categoria": "Tecnologia"},
+  {"img": "monitor", "nome": "Monitor LG 27 pollici", "punti": 110000, "categoria": "Tecnologia"},
+  {"img": "realme-note-70t", "nome": "Smartphone Realme Note 70T", "punti": 140000, "categoria": "Tecnologia"},
   {"img": "apple-airpods-4", "nome": "Apple AirPods 4", "punti": 150000, "categoria": "Tecnologia"},
+  {"img": "redmi-17", "nome": "Smartphone Redmi 17", "punti": 170000, "categoria": "Tecnologia"},
+  {"img": "realme-c100x", "nome": "Smartphone Realme C100x", "punti": 200000, "categoria": "Tecnologia"},
   {"img": "monopattino-elettrico", "nome": "Monopattino elettrico", "punti": 220000, "categoria": "Tecnologia"},
   {"img": "iphone-13-128-gb-ricondizionato", "nome": "iPhone 13 128 GB ricondizionato", "punti": 280000, "categoria": "Tecnologia"},
   {"img": "iphone-14-128-gb-ricondizionato", "nome": "iPhone 14 128 GB ricondizionato", "punti": 330000, "categoria": "Tecnologia"},
   {"img": "nintendo-switch-oled", "nome": "Nintendo Switch OLED", "punti": 350000, "categoria": "Tecnologia"},
+  {"img": "pc-portatile", "nome": "PC portatile", "punti": 412000, "categoria": "Tecnologia"},
   {"img": "nintendo-switch-2", "nome": "Nintendo Switch 2", "punti": 500000, "categoria": "Tecnologia"},
-  {"img": "playstation-5-digital", "nome": "PlayStation 5 Digital", "punti": 600000, "categoria": "Tecnologia"}
+  {"img": "playstation-5-digital", "nome": "PlayStation 5 Digital", "punti": 600000, "categoria": "Tecnologia"},
+  {"img": "iphone-17-pro-max", "nome": "iPhone 17 Pro Max", "punti": 1489000, "categoria": "Tecnologia"}
 ]

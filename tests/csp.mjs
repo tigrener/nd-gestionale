@@ -35,6 +35,6 @@ const attese = (await viol(p)).filter((x) => !/example\.org|inline/.test(x)); as
 // 2) pagina cliente e pagina di gestione
 const c = await ctx.newPage(); c.on("pageerror", (e) => errs.push(e.message));
 await c.goto(`${BASE}c/#b=ND-ABCD-EFGH`); await c.waitForSelector("text=5.000 punti"); assert.deepEqual(await viol(c), []); ok("pagina cliente: funziona senza violazioni");
-await c.click("button:has-text('Iscriviti')"); await c.waitForSelector("#c1"); assert.deepEqual(await viol(c), []);
+await c.waitForSelector("#c1"); assert.deepEqual(await viol(c), []);
 const a = await ctx.newPage(); await a.goto(`${BASE}c/admin.html`); await a.waitForSelector("text=Gestione coupon"); await a.fill("#e", "op@example.it"); await a.fill("#p", "x"); await a.click("button[type=submit]"); await a.waitForSelector("text=Coupon (0)"); assert.deepEqual(await viol(a), []); ok("pagina di gestione: funziona senza violazioni");
 const reali = errs.filter((e) => !/example\.org|inline script|window\.__pwned|Refused to execute a script because its hash/i.test(e)); assert.deepEqual(reali, [], "errori inattesi: " + reali.join(" | ")); await b.close(); console.log("\nCSP OK");

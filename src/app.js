@@ -396,13 +396,16 @@ async function onScan(code) {
 
 const CHIP = (on, act, attrs, label) => `<button class="chip ${on ? "on" : ""}" data-act="${act}" ${attrs}>${label}</button>`;
 const stockTxt = (p) => (g.stockState(p) === "bozza" ? "Punti da inserire" : g.stockState(p) === "dacontare" ? "Pezzi da contare" : g.stockState(p) === "esaurito" ? "Esaurito" : g.stockState(p) === "bassa" ? `Ultimi ${p.qta}` : `${p.qta} disponibili`);
+/** premi pronti (c/premi/lista.json) che questo gestionale non ha ancora: tutti, se il catalogo pronto non è mai stato caricato, oppure solo quelli aggiunti dopo. Chi li archivia o li rinomina non se li rivede proposti. */
+const PRONTI = 51, NUOVI = [["redmi-a7-pro", "Smartphone Redmi A7 Pro"], ["monitor", "Monitor LG 27 pollici"], ["realme-note-70t", "Smartphone Realme Note 70T"], ["redmi-17", "Smartphone Redmi 17"], ["realme-c100x", "Smartphone Realme C100x"], ["pc-portatile", "PC portatile"], ["iphone-17-pro-max", "iPhone 17 Pro Max"]];
+const daCaricare = () => { const ho = g.data.prizes; return !ho.some((p) => p.img) ? PRONTI : NUOVI.filter(([img, nome]) => !ho.some((p) => p.img === img || p.nome.toLowerCase() === nome.toLowerCase())).length; };
 function vCatalogo() {
   const c = S.cat, isA = g.user.ruolo === "admin", list = g.listPrizes(c), dv = S.deliver ? g.data.vouchers.find((v) => v.id === S.deliver) : null;
-  const tot = S.dlist.reduce((n, x) => n + x.punti, 0);
+  const tot = S.dlist.reduce((n, x) => n + x.punti, 0), nuovi = daCaricare();
   return `${top(dv ? "Scegli i premi" : "Catalogo premi", dv ? "scan" : "home")}
   ${dv ? `<div class="card sub"><div class="row"><div>Buono <b>${esc(dv.codice)}</b> · <b class="gold">${fmt(dv.punti)} punti</b></div><span class="sp"></span><div class="${tot > dv.punti ? "bad" : ""}">Consegnati: <b>${fmt(tot)}</b> punti${tot > dv.punti ? " oltre il valore del buono" : ""}</div></div>${S.dlist.length ? `<div class="mut">${S.dlist.map((x) => esc(x.nome)).join(" · ")}</div>` : ""}</div>` : ""}
   <div class="row"><input id="cq" placeholder="Cerca un premio…" value="${esc(c.q)}" style="flex:1" autocomplete="off">${isA ? `<button class="btn" data-act="importtext">${ic("download")} Importa</button><button class="btn pri" data-act="newprize">${ic("plus")} Nuovo premio</button>` : ""}</div>
-  ${isA && !g.data.prizes.some((p) => p.img) ? `<div class="card sub" style="margin:10px 0"><div class="row"><div>${ic("gift")} È pronto il <b>catalogo con 44 premi</b>, con foto e punti. Quelli che hai già non vengono toccati.</div><span class="sp"></span><button class="btn ok" data-act="loadcatalog">Carica i 44 premi</button></div></div>` : ""}
+  ${isA && nuovi ? `<div class="card sub" style="margin:10px 0"><div class="row"><div>${ic("gift")} ${nuovi === PRONTI ? `È pronto il <b>catalogo con ${PRONTI} premi</b>, con foto e punti.` : `Ci sono <b>${nuovi === 1 ? "1 premio nuovo" : `${nuovi} premi nuovi`}</b> da aggiungere, con foto e punti.`} Quelli che hai già non vengono toccati.</div><span class="sp"></span><button class="btn ok" data-act="loadcatalog">${nuovi === PRONTI ? `Carica i ${PRONTI} premi` : "Aggiungi i premi nuovi"}</button></div></div>` : ""}
   <div class="chips">${BANDS.map((b) => CHIP(c.band === b[0], "catfilter", `data-k="band" data-v="${b[0]}"`, b[1])).join("")}</div>
   <div class="chips">${CHIP(c.stato === "tutti", "catfilter", 'data-k="stato" data-v="tutti"', "Tutti")}${CHIP(c.stato === "disponibili", "catfilter", 'data-k="stato" data-v="disponibili"', "Disponibili")}${CHIP(c.stato === "bassa", "catfilter", 'data-k="stato" data-v="bassa"', "Ultimi pezzi")}${CHIP(c.stato === "esauriti", "catfilter", 'data-k="stato" data-v="esauriti"', "Esauriti")}${g.data.prizes.some((p) => p.bozza && !p.archiviato) ? CHIP(c.stato === "completare", "catfilter", 'data-k="stato" data-v="completare"', `${ic("edit")} Da completare (${g.data.prizes.filter((p) => p.bozza && !p.archiviato).length})`) : ""}${isA ? CHIP(c.archived, "catarch", "", "Archiviati") : ""}</div>
   <div class="pgrid">${list.map((p) => `<button class="pz ${g.stockState(p)}" data-act="openprize" data-id="${p.id}"><div class="pimg">${p.foto ? `<img src="${p.foto}" alt="" loading="lazy">` : `<div class="noimg">${ic("gift")}</div>`}${g.stockState(p) === "esaurito" ? `<div class="sold">ESAURITO</div>` : ""}</div><div class="pn">${esc(p.nome)}</div><div class="pp">${p.bozza ? "—" : fmt(p.punti)} <small>punti</small></div><div class="ps">${stockTxt(p)}</div></button>`).join("")}</div>
@@ -526,7 +529,7 @@ const ACT = {
   loadcatalog: async () => {
     toast("Carico i premi…");
     try {
-      const base = new URL("c/premi/", location.href), lista = await (await fetch(new URL("lista.json", base))).json();
+      const base = new URL("c/premi/", location.href), lista = (await (await fetch(new URL("lista.json", base))).json()).filter((it) => !g.data.prizes.some((p) => p.img === it.img)); // chi c'è già (anche archiviato o rinominato) non torna
       const rows = await Promise.all(lista.map(async (it) => {
         const r = await fetch(new URL(`${it.img}.webp`, base)); if (!r.ok) throw new Error(it.img);
         const blob = new Blob([await r.arrayBuffer()], { type: "image/webp" });

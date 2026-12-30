@@ -9,7 +9,7 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (l) => {
     const url = self.registration.scope, w = l.find((x) => x.url.startsWith(url));
-    if (!w) return self.clients.openWindow(url);
+    if (!w) return self.clients.openWindow(`${url}#conto`); // direttamente sul coupon
     await w.focus(); w.postMessage("aggiorna");
   }));
 });

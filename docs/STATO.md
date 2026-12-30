@@ -19,7 +19,7 @@ Ultimo aggiornamento: 21/12/2026
 - Pubblicazione: GitHub Pages da questo repository (workflow in .github), indirizzo https://tigrener.github.io/nd-gestionale/ — si aggiorna da solo a ogni push.
 - Difetti trovati e corretti dalle prove: azioni senza risultato che non aggiornavano lo schermo; file di backup scelto che andava perso se la pagina si ricaricava.
 
-- Catalogo: importazione di un elenco scritto ("nome; punti; pezzi; categoria") e CATALOGO PRONTO di 44 premi con foto e punti (c/premi/: lista.json + foto .webp; pulsante "Carica i 44 premi"). I premi caricati così sono "pezzi da contare": si consegnano lo stesso, non fanno allarme scorte, si contano con "Conta" nell'Inventario. I clienti vedono foto, nome, punti e un avviso (chiedere in cassa), MAI i pezzi o "esaurito". Una foto cambiata a mano va online in piccolo (campo "mini"). data/bozza/ resta solo per l'assistente premi.
+- Catalogo: importazione di un elenco scritto ("nome; punti; pezzi; categoria") e CATALOGO PRONTO di 51 premi con foto e punti (c/premi/: lista.json + foto .webp; pulsante "Carica i 51 premi", oppure "Aggiungi i premi nuovi" per chi ne ha già una parte). I premi caricati così sono "pezzi da contare": si consegnano lo stesso, non fanno allarme scorte, si contano con "Conta" nell'Inventario. I clienti vedono foto, nome, punti e un avviso (chiedere in cassa), MAI i pezzi o "esaurito". Una foto cambiata a mano va online in piccolo (campo "mini"). data/bozza/ resta solo per l'assistente premi.
 - Da confermare dai video (non importati): valigetta con un oggetto nero a forma di pistola, Girmi, macchina del ghiaccio, aspirapolvere Eureka.
 
 - Guida per la famiglia dentro l'app (❓ Guida). "Azzera i dati di prova" (solo admin, parola AZZERA + PIN, scarica prima una copia). "Ho già un backup: ripristina" dalla schermata di benvenuto (cambio iPad).
@@ -112,3 +112,11 @@ Progetto: `docs/superpowers/specs/2026-12-21-fidelizzazione-design.md` · piano:
 - Pagina cliente: se le notifiche sono bloccate spiega come sbloccarle e ricorda il regalo.
 - Prove: Chrome tutte; Safari tutte tranne `coupon-ipad` e `migrazione` (sul PC manca un pezzo del programma di prova, su Chrome passano). **NON provato** sul Samsung vero.
 - Da sistemare: su telefono la schermata Inventario scorre di lato di 12 px (c'era già).
+
+### Nella stessa v38: pagina clienti al neon e 51 premi (30/12/2026, NON PUBBLICATA)
+- **Pagina clienti rifatta** (stile scelto dal proprietario: la giostra vera, pesche da un lato e coin pusher dall'altro). `c/catalogo.js` macchine, mensole, scheda del premio e ingresso · `c/neon.css` aspetto · `c/base.js` pezzi comuni · `c/vetrina/` foto ritagliate, sfondi e caratteri Barlow (licenza libera OFL). `c/stile.css` resta solo per `c/admin.html`.
+- **Percorso**: QR del buono → ingresso con i punti e subito nome ed email → passo delle notifiche con il regalo → catalogo. Il catalogo non si vede prima dell'iscrizione. In basso la barra «Premi» / «Il mio conto»; regalo e buoni stanno nel conto, con una striscia dorata sopra i premi finché c'è qualcosa da ritirare. Toccando una notifica si apre `c/#conto`.
+- **Macchine**: prima quelli che il cliente può già prendere, poi le fasce (2.500, 6.000, 9.000, 20.000, oltre); quelle vuote non si vedono. Come "prossimo premio" non si propone mai un premio per maggiorenni se ce n'è un altro.
+- **7 premi nuovi** (4 telefoni Redmi/Realme, monitor LG 27, PC portatile, iPhone 17 Pro Max). Sul tablet: Catalogo premi → "Aggiungi i premi nuovi". Un premio archiviato non ritorna. **Punti di monitor e PC portatile provvisori**, da confermare.
+- **Per aggiungere un premio al catalogo pronto**: riga in `c/premi/lista.json`, foto quadrata in `c/premi/`, foto ritagliata in `c/vetrina/`, altezza in `RITAGLI` (`c/catalogo.js`), voce in `NUOVI` e numero in `PRONTI` (`src/app.js`). `tests/vetrina.mjs` controlla che le foto ci siano. Un premio aggiunto a mano dal tablet si vede lo stesso, con la sua foto in cornice.
+- **NON provato**: Samsung vero, telefoni veri dei clienti, servizio online vero.

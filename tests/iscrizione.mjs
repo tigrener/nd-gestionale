@@ -35,30 +35,31 @@ async function pagina(srv, w = 390, extra = {}) {
   await ctx.route(/googleapis\.com/, srv.handler); const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.errs = errs; return { ctx, p };
 }
 const testo = (p) => p.locator("main").innerText();
+const qui = "section:not([hidden]) >> ", conto = (p) => p.click(".barra button >> nth=1"); // la parte aperta fra «Premi» e «Il mio conto»
 const COD = "ND-AB12-CD34", K = key(COD);
 const premi = { "catalogo/p1": F({ nome: "Peluche", punti: 5000, disp: "disponibile" }), "catalogo/p2": F({ nome: "Cuffie", punti: 9000, disp: "ultimi" }) };
 
 
 const buono = (st = "disponibile") => ({ [`buoni/${K}`]: F({ punti: 100, stato: st, emesso: 1, scade: null }) }), AVV = { "impostazioni/avvisi": F({ chiave: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U", regalo: "10 gettoni" }) };
-const campo = (d, k) => Object.values(d.fields[k])[0], scrivi = async (p, email = "marco@example.it") => { await p.click("button:has-text('Iscriviti')"); await p.fill("#n", "Marco"); if (email) await p.fill("#e", email); };
+const campo = (d, k) => Object.values(d.fields[k])[0], scrivi = async (p, email = "marco@example.it") => { await p.fill("#n", "Marco"); if (email) await p.fill("#e", email); };
 srvVeloce.on = true;
 { // giro normale
   const srv = finto({ ...buono(), ...premi, ...AVV }), { ctx, p } = await pagina(srv); await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p, "");
   assert.equal(await p.locator("#c1").isChecked(), false); assert.equal(await p.locator("#c2").isChecked(), false); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Controlla l'email"); assert.ok(!srv.log.anonimi); ok("senza email non ci si iscrive");
-  await p.fill("#e", "marco@example.it"); await p.uncheck("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=spunta obbligatoria"); assert.ok(!srv.log.anonimi); ok("senza la spunta privacy non si crea niente");
+  await p.fill("#e", "marco@example.it"); await p.uncheck("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=serve la spunta"); assert.ok(!srv.log.anonimi); ok("senza la spunta privacy non si crea niente");
   await p.check("#c1"); await p.dblclick("button[type=submit]"); await p.waitForFunction(() => /Sei dentro|Iscrizione riuscita/.test(document.body.innerText));
   assert.equal(srv.log.anonimi, 1); assert.equal(srv.log.mail, 0); const pr = srv.docs.get("profili/u1"); assert.equal(campo(pr, "email"), "marco@example.it"); assert.equal(campo(pr, "consensoOfferte"), false); assert.ok(srv.docs.has(`richieste/${K}`)); ok("dentro subito: un solo conto anche col doppio tocco, nessuna email da aspettare, buono già chiesto");
-  const t1 = await testo(p); if (/Sei dentro/.test(t1)) { assert.match(t1, /notifiche/i); assert.match(t1, /10 gettoni/); ok("passo delle notifiche subito dopo, con il regalo"); await p.click("text=Non ora, vai al conto"); } else console.log("  (questo browser non ha le notifiche: passo saltato)");
+  const t1 = await testo(p); if (/Sei dentro/.test(t1)) { assert.match(t1, /notifiche/i); assert.match(t1, /10 gettoni/); ok("passo delle notifiche subito dopo, con il regalo"); await p.click("text=Dopo, fammi vedere i premi"); } else console.log("  (questo browser non ha le notifiche: passo saltato)");
   await p.waitForSelector("text=Iscrizione riuscita!"); assert.match(await testo(p), /100 punti/);
-  srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 })); await p.waitForSelector("text=Ciao Marco"); assert.match(await testo(p), /Conferma la tua email/); ok("i punti arrivano da soli; il conto invita a confermare l'email");
+  srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 })); await p.waitForFunction(() => !document.querySelector(".avvisi")); await conto(p); await p.waitForSelector(`${qui}text=Ciao Marco`); assert.match(await testo(p), /Conferma la tua email/); ok("i punti arrivano da soli; il conto invita a confermare l'email");
   // esci senza email confermata: avviso
-  await p.click("button:has-text('Esci')"); await p.waitForSelector("text=non puoi più rientrare"); await p.click("text=Torna al mio conto"); await p.waitForSelector("text=Ciao Marco"); ok("uscire senza email confermata: prima avvisa");
+  await p.click("button:has-text('Esci')"); await p.waitForSelector("text=non puoi più rientrare"); await p.click("text=Torna al mio conto"); await p.waitForSelector(`${qui}text=Ciao Marco`); ok("uscire senza email confermata: prima avvisa");
   // email finite
   srvVeloce.quota = true; await p.click("text=Conferma la mia email"); assert.equal(await p.inputValue("#e"), "marco@example.it"); await p.click("button[type=submit]"); await p.waitForSelector("text=riprova domani"); srvVeloce.quota = false; ok("email del giorno finite: spiegato, il conto resta");
   // conferma con offerte
   await p.check("#c2"); await p.click("button[type=submit]"); await p.waitForSelector("text=Controlla la tua email"); assert.match(srv.log.ultima.continueUrl, /\?s=1$/);
-  srvVeloce.occupata = true; await p.goto(`${BASE}c/?s=1&oobCode=OOB&mode=signIn`); await p.waitForSelector("text=ha già un altro conto"); srvVeloce.occupata = false; assert.equal(campo(srv.docs.get("profili/u1"), "consensoOfferte"), false); await p.click("text=Torna al mio conto"); await p.waitForSelector("text=Ciao Marco"); ok("email già usata da un altro conto: spiegato, il conto resta com'era");
-  await p.goto(`${BASE}c/?s=1&oobCode=OOB&mode=signIn`); await p.waitForSelector("text=Ciao Marco"); assert.equal(srv.log.unito.idToken, "T"); assert.equal(campo(srv.docs.get("profili/u1"), "consensoOfferte"), true); const t2 = await testo(p); assert.doesNotMatch(t2, /Conferma la tua email/); assert.ok(!p.url().includes("oobCode")); ok("email confermata: stesso conto, offerte attive solo adesso, invito sparito");
+  srvVeloce.occupata = true; await p.goto(`${BASE}c/?s=1&oobCode=OOB&mode=signIn`); await p.waitForSelector("text=ha già un altro conto"); srvVeloce.occupata = false; assert.equal(campo(srv.docs.get("profili/u1"), "consensoOfferte"), false); await p.click("text=Torna al mio conto"); await p.waitForSelector(`${qui}text=Ciao Marco`); ok("email già usata da un altro conto: spiegato, il conto resta com'era");
+  await p.goto(`${BASE}c/?s=1&oobCode=OOB&mode=signIn`); await p.waitForSelector("text=Ciao Marco"); await conto(p); assert.equal(srv.log.unito.idToken, "T"); assert.equal(campo(srv.docs.get("profili/u1"), "consensoOfferte"), true); const t2 = await testo(p); assert.doesNotMatch(t2, /Conferma la tua email/); assert.ok(!p.url().includes("oobCode")); ok("email confermata: stesso conto, offerte attive solo adesso, invito sparito");
   assert.deepEqual(p.errs, []); await ctx.close();
 }
 { // spunta offerte: la conferma parte da sola; il link aperto altrove non crea un conto vuoto
@@ -80,9 +81,9 @@ srvVeloce.on = true;
     window.PushManager = function () {}; window.Notification = { get permission() { return perm; }, requestPermission: async () => (perm = "granted") };
     Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, getRegistration: async () => reg, addEventListener() {} } });
   });
-  await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro!"); assert.match(await testo(p), /10 gettoni in regalo se attivi le notifiche/); ok("subito dopo nome ed email: passo delle notifiche con il regalo");
+  await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro"); assert.match(await testo(p), /10 gettoni in regalo se attivi le notifiche/); ok("subito dopo nome ed email: passo delle notifiche con il regalo");
   srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 }));
-  await p.click("button:has-text('Attiva le notifiche')"); await p.waitForSelector("text=Ciao Marco"); const n = await p.evaluate(() => window.__n); assert.equal(n.length, 1); assert.match(n[0].x, /10 gettoni in regalo per te/); assert.equal(campo(srv.docs.get("consensi/u1"), "notifiche"), true); ok("Consenti: la notifica di benvenuto parte subito, una sola");
+  await p.click("button:has-text('Attiva e prendi il regalo')"); await p.waitForSelector(`${qui}text=Ciao Marco`); const n = await p.evaluate(() => window.__n); assert.equal(n.length, 1); assert.match(n[0].x, /10 gettoni in regalo per te/); assert.equal(campo(srv.docs.get("consensi/u1"), "notifiche"), true); ok("Consenti: la notifica di benvenuto parte subito, una sola");
   await p.waitForSelector(".qrc"); const c = await testo(p); assert.ok(c.indexOf("10 gettoni in regalo") > c.indexOf("100 punti") && c.indexOf("10 gettoni in regalo") < c.indexOf("I tuoi buoni")); assert.equal(srv.log.mail, 0); ok("dentro: QR dei 10 gettoni subito sotto i punti, nessuna email da aspettare");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.addScriptTag({ path: axePath }); const gravi = await p.evaluate(async () => (await window.axe.run()).violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)); assert.deepEqual(gravi, []); ok("niente scorrimento orizzontale, accessibilità ok");
   assert.deepEqual(p.errs, []); await ctx.close();
@@ -94,11 +95,11 @@ srvVeloce.on = true;
     window.PushManager = function () {}; window.Notification = { get permission() { return localStorage.getItem("__perm") || "default"; }, requestPermission: async () => { localStorage.setItem("__perm", "denied"); return "denied"; } };
     Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(reg), register: async () => reg, getRegistration: async () => reg, addEventListener() {} } });
   });
-  await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro!");
+  await p.goto(`${BASE}c/#b=${COD}`); await scrivi(p); await p.check("#c1"); await p.click("button[type=submit]"); await p.waitForSelector("text=Sei dentro");
   srv.docs.set("membri/u1", F({ nome: "Marco", punti: 0, buoni: [{ key: K, punti: 100, stato: "disponibile", emesso: 5 }], aggiornato: 1 }));
-  await p.click("button:has-text('Attiva le notifiche')"); await p.waitForSelector("text=Su questo telefono sono bloccate"); const c = await testo(p); assert.match(c, /10 gettoni in regalo se attivi le notifiche/); assert.match(c, /Autorizzazioni/); assert.equal(await p.locator(".qrc").count(), 0); ok("tocca Blocca: vede come sbloccarle e che il regalo lo aspetta");
+  await p.click("button:has-text('Attiva e prendi il regalo')"); await p.waitForSelector("text=Su questo telefono sono bloccate"); const c = await testo(p); assert.match(c, /10 gettoni in regalo se attivi le notifiche/); assert.match(c, /Autorizzazioni/); assert.equal(await p.locator(".qrc").count(), 0); ok("tocca Blocca: vede come sbloccarle e che il regalo lo aspetta");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await p.evaluate(() => localStorage.setItem("__perm", "default")); await p.click("button:has-text('Le ho sbloccate')"); await p.waitForSelector("button:has-text('Attiva le notifiche')", { timeout: 9000 }); assert.match(await testo(p), /Ciao Marco/); ok("dopo lo sblocco torna sul conto, con il tasto Attiva le notifiche");
+  await p.evaluate(() => localStorage.setItem("__perm", "default")); await p.click("button:has-text('Le ho sbloccate')"); await p.waitForSelector(`${qui}button:has-text('Attiva le notifiche')`, { timeout: 9000 }); assert.match(await testo(p), /Ciao Marco/); ok("dopo lo sblocco torna sul conto, con il tasto Attiva le notifiche");
   assert.deepEqual(p.errs, []); await ctx.close();
 }
 await b.close(); console.log("\nISCRIZIONE OK");
